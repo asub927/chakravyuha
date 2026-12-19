@@ -1,12 +1,12 @@
 import {
   CRACKED_GATE_ANGLE,
-  GATE_ARC,
   OPEN_GATE_ANGLES,
   OUTER_RIM_RADIUS,
   PLAYER_RADIUS,
   RING_RADIUS,
   SANCTUM_RADIUS,
   WALL_HALF_WIDTH,
+  gateHalfArc,
 } from "./constants";
 import type { RingId, Vec2 } from "./types";
 
@@ -53,6 +53,7 @@ function angleDiff(a: number, b: number): number {
 }
 
 function gateOpenAt(
+  ring: RingId,
   worldAngle: number,
   ringAngle: number,
   localGate: number,
@@ -60,7 +61,8 @@ function gateOpenAt(
   crackedDestroyed: boolean,
 ): boolean {
   const gateWorld = ringAngle + localGate;
-  if (Math.abs(angleDiff(worldAngle, gateWorld)) <= GATE_ARC * 0.5) {
+  const half = gateHalfArc(ring);
+  if (Math.abs(angleDiff(worldAngle, gateWorld)) <= half) {
     if (cracked && !crackedDestroyed) return false;
     return true;
   }
@@ -68,15 +70,15 @@ function gateOpenAt(
 }
 
 export function ringPassableAt(
-  _ring: RingId,
+  ring: RingId,
   worldAngle: number,
   ringAngle: number,
   crackedDestroyed: boolean,
 ): boolean {
   for (const g of OPEN_GATE_ANGLES) {
-    if (gateOpenAt(worldAngle, ringAngle, g, false, crackedDestroyed)) return true;
+    if (gateOpenAt(ring, worldAngle, ringAngle, g, false, crackedDestroyed)) return true;
   }
-  if (gateOpenAt(worldAngle, ringAngle, CRACKED_GATE_ANGLE, true, crackedDestroyed)) {
+  if (gateOpenAt(ring, worldAngle, ringAngle, CRACKED_GATE_ANGLE, true, crackedDestroyed)) {
     return true;
   }
   return false;

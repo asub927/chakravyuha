@@ -1,5 +1,7 @@
 import type { CombatState } from "../combat";
-import { RING_RADIUS, SANCTUM_RADIUS, OUTER_RIM_RADIUS, GATE_ARC } from "../combat/constants";
+import { FOCUS_MAX, GATE_ARC, OUTER_RIM_RADIUS, RING_RADIUS, SANCTUM_RADIUS } from "../combat/constants";
+import { compassDirection } from "../combat/compass";
+import { objectiveText } from "../combat/objective";
 import { gateWorldAngles } from "../scene/arenaView";
 import type { RingId } from "../combat/types";
 import type { StoryCaption } from "./story";
@@ -9,9 +11,19 @@ export interface CombatHudHandlers {
   onMute: () => void;
 }
 
+const ASTRA_LABELS: Record<1 | 2 | 3, string> = {
+  1: "Raudra-Bana",
+  2: "Agneyastra",
+  3: "Vayavyastra",
+};
+
 export class CombatHud {
   readonly root: HTMLElement;
   private readonly hpEl: HTMLElement;
+  private readonly focusEl: HTMLElement;
+  private readonly objectiveEl: HTMLElement;
+  private readonly astraEl: HTMLElement;
+  private readonly flowEl: HTMLElement;
   private readonly minimap: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly story: HTMLElement;
@@ -26,6 +38,23 @@ export class CombatHud {
     this.hpEl = document.createElement("div");
     this.hpEl.className = "hp-pips";
     this.hpEl.dataset.testid = "hp-pips";
+
+    this.focusEl = document.createElement("div");
+    this.focusEl.className = "focus-pips";
+    this.focusEl.dataset.testid = "focus-pips";
+
+    this.objectiveEl = document.createElement("div");
+    this.objectiveEl.className = "objective-pill";
+    this.objectiveEl.dataset.testid = "objective-pill";
+
+    this.astraEl = document.createElement("div");
+    this.astraEl.className = "astra-pill";
+    this.astraEl.dataset.testid = "astra-pill";
+
+    this.flowEl = document.createElement("div");
+    this.flowEl.className = "flow-meter";
+    this.flowEl.dataset.testid = "flow-meter";
+    this.flowEl.hidden = true;
 
     this.minimap = document.createElement("canvas");
     this.minimap.className = "ring-minimap";
@@ -62,7 +91,18 @@ export class CombatHud {
     this.banner.innerHTML = `<div>Press R to play again</div><button type="button" data-testid="restart">Restart</button>`;
     this.banner.querySelector("[data-testid=restart]")!.addEventListener("click", handlers.onRestart);
 
-    host.append(this.hpEl, this.minimap, this.root, this.story, this.bossBar, this.banner);
+    host.append(
+      this.hpEl,
+      this.focusEl,
+      this.objectiveEl,
+      this.astraEl,
+      this.flowEl,
+      this.minimap,
+      this.root,
+      this.story,
+      this.bossBar,
+      this.banner,
+    );
   }
 
   setMuted(muted: boolean): void {
@@ -95,20 +135,45 @@ export class CombatHud {
       pip.dataset.testid = "hp-pip";
       this.hpEl.append(pip);
     }
+
+    this.focusEl.innerHTML = "";
+    for (let i = 0; i < FOCUS_MAX; i++) {
+      const pip = document.createElement("span");
+      pip.className = "focus-pip" + (i < state.player.focus ? " full" : "");
+      pip.dataset.testid = "focus-pip";
+      this.focusEl.append(pip);
+    }
+
+    this.objectiveEl.textContent = objectiveText(state);
+
+    const sel = state.player.selectedAstra;
+    this.astraEl.innerHTML = `<span class="astra-key">${sel}</span> ${ASTRA_LABELS[sel]}`;
+
+    if (state.player.flowCombo >= 2) {
+      this.flowEl.hidden = false;
+      this.flowEl.textContent =
+        state.player.flowCombo >= 3
+          ? `Chakra Flow ×${state.player.flowCombo}`
+          : `Flow ×${state.player.flowCombo}`;
+    } else {
+      this.flowEl.hidden = true;
+    }
+
     this.drawMinimap(state);
 
-    const boss = state.enemies.find((e) => e.alive && e.boss && state.player.hp > 0);
+    const boss = state.enemies.find((e) => e.alive && e.boss && state.outcome === "playing");
     if (boss) {
       this.bossBar.hidden = false;
       const pct = boss.hp / boss.maxHp;
-      this.bossBar.innerHTML = `<div class="boss-name">${boss.kind}</div><div class="boss-fill" style="width:${(pct * 100).toFixed(1)}%"></div>`;
+      const phase = boss.bossPhase === 2 ? " · Phase 2" : "";
+      this.bossBar.innerHTML = `<div class="boss-name">${boss.kind}${phase}</div><div class="boss-fill" style="width:${(pct * 100).toFixed(1)}%"></div>`;
     } else {
       this.bossBar.hidden = true;
     }
 
     if (state.outcome === "won") {
       this.banner.hidden = false;
-      this.banner.querySelector("div")!.textContent = `Escaped! Shots ${state.stats.shots} · Astras ${state.stats.astraKills}`;
+      this.banner.querySelector("div")!.textContent = `Escaped! Shots ${state.stats.shots} · Deflects ${state.stats.deflects}`;
     } else if (state.outcome === "lost") {
       this.banner.hidden = false;
       this.banner.querySelector("div")!.textContent = "Abhimanyu fell — press R";
@@ -137,18 +202,26 @@ export class CombatHud {
     drawRing(SANCTUM_RADIUS, "#f4c24e");
     for (const id of [3, 2, 1] as RingId[]) {
       drawRing(RING_RADIUS[id], "#c4a574");
-      for (const ang of gateWorldAngles(state, id)) {
+      const angles = gateWorldAngles(state, id);
+      angles.forEach((ang, idx) => {
         const x = cx + Math.cos(ang) * RING_RADIUS[id] * scale;
         const y = cy - Math.sin(ang) * RING_RADIUS[id] * scale;
-        const cracked = ang === gateWorldAngles(state, id)[2];
-        ctx.fillStyle = state.rings[id].crackedDestroyed ? "#8fd68a" : cracked ? "#ffb347" : "#8fd68a";
+        const cracked = idx === 2;
+        ctx.fillStyle = state.rings[id].crackedDestroyed && cracked ? "#8fd68a" : cracked ? "#ffb347" : "#e8c84a";
         ctx.beginPath();
         ctx.arc(x, y, GATE_ARC * scale * 4, 0, Math.PI * 2);
         ctx.fill();
-      }
+      });
     }
+    const cd = compassDirection(state);
     const px = cx + state.player.pos.x * scale;
     const pz = cy - state.player.pos.z * scale;
+    ctx.strokeStyle = "#f4c24e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, pz);
+    ctx.lineTo(px + cd.x * 18, pz - cd.z * 18);
+    ctx.stroke();
     ctx.fillStyle = "#f4c24e";
     ctx.beginPath();
     ctx.arc(px, pz, 4, 0, Math.PI * 2);

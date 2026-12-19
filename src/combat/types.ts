@@ -4,6 +4,8 @@ export type RingId = 1 | 2 | 3;
 export type GamePhase = "enter" | "sanctum" | "escape";
 export type Outcome = "playing" | "won" | "lost";
 
+export type AstraId = 1 | 2 | 3;
+
 export type EnemyKind =
   | "spearman"
   | "archer"
@@ -17,6 +19,8 @@ export interface Vec2 {
   z: number;
 }
 
+export type DrawTier = "quick" | "charged" | "perfect";
+
 export interface PlayerState {
   pos: Vec2;
   hp: number;
@@ -26,8 +30,16 @@ export interface PlayerState {
   dodgeTime: number;
   dodgeCooldown: number;
   dodgeDir: Vec2;
+  lastDodgeEnd: number;
   hitIFrames: number;
   invuln: boolean;
+  focus: number;
+  selectedAstra: AstraId;
+  parryTime: number;
+  parryCooldown: number;
+  flowCombo: number;
+  flowIdle: number;
+  sanctumAltarUnlocked: boolean;
 }
 
 export interface EnemyState {
@@ -40,14 +52,35 @@ export interface EnemyState {
   alive: boolean;
   facing: Vec2;
   telegraph: number;
-  telegraphKind: "none" | "lunge" | "aim" | "fan" | "lotus" | "shockwave";
+  telegraphKind:
+    | "none"
+    | "lunge"
+    | "aim"
+    | "fan"
+    | "lotus"
+    | "shockwave"
+    | "sunlance"
+    | "spiral";
   attackCooldown: number;
   shieldUp: boolean;
   shieldBroken: boolean;
   boss: boolean;
+  bossPhase: 1 | 2;
+  knockVel: Vec2;
+  flankOffset?: number;
+  pairedWith?: number;
 }
 
-export type ArrowKind = "quick" | "astra" | "enemy";
+export type ArrowKind =
+  | "quick"
+  | "charged"
+  | "perfect"
+  | "astra"
+  | "raudra"
+  | "agneya"
+  | "vayu"
+  | "enemy"
+  | "reflected";
 
 export interface ArrowState {
   id: number;
@@ -58,6 +91,7 @@ export interface ArrowState {
   pierceLeft: number;
   owner: "player" | number;
   alive: boolean;
+  burnTimer?: number;
 }
 
 export interface RingState {
@@ -84,10 +118,13 @@ export interface CombatState {
     shots: number;
     hits: number;
     astraKills: number;
+    deflects: number;
+    wallSlams: number;
   };
   flags: {
     karnaSpawned: boolean;
     dronaSpawned: boolean;
+    dronaDefeated: boolean;
     jayadrathaSpawned: boolean;
     ring2Entered: boolean;
     ring1Entered: boolean;
@@ -101,10 +138,14 @@ export interface FrameInput {
   fireHeld: boolean;
   fireReleased: boolean;
   dodgePressed: boolean;
+  parryPressed: boolean;
+  astraPressed: boolean;
+  astraSelect: AstraId | null;
 }
 
 export type CombatEvent =
-  | { kind: "player_shot"; arrowKind: ArrowKind }
+  | { kind: "player_shot"; arrowKind: ArrowKind; tier?: DrawTier }
+  | { kind: "astra_cast"; astra: AstraId }
   | { kind: "hit_enemy"; enemyId: number; damage: number; killed: boolean; piercing: boolean }
   | { kind: "shield_deflect" }
   | { kind: "shield_break"; enemyId: number }
@@ -112,6 +153,13 @@ export type CombatEvent =
   | { kind: "player_hit"; damage: number }
   | { kind: "near_miss" }
   | { kind: "enemy_telegraph"; enemyId: number }
+  | { kind: "parry_melee"; enemyId: number }
+  | { kind: "arrow_deflect"; arrowId: number }
+  | { kind: "wall_slam"; enemyId: number }
+  | { kind: "focus_gain"; amount: number }
+  | { kind: "flow_combo"; level: number }
+  | { kind: "boss_phase"; enemyId: number; phase: 2 }
+  | { kind: "sanctum_unlock" }
   | { kind: "sanctum_claim" }
   | { kind: "boss_spawn"; boss: EnemyKind }
   | { kind: "win" }
