@@ -32,6 +32,13 @@ import {
 } from "../vfx/constants";
 import { pulseEnvelope } from "../vfx/math";
 import { ringPassableAt } from "../combat/arena";
+import {
+  applyWorldPlanarUvs,
+  cloneArenaMaterial,
+  loadArenaPbrLibrary,
+  type ArenaPbrLibrary,
+} from "../render/pbrMaterials";
+import { PBR_FLOOR_TILE_METERS } from "../render/pbrUv";
 
 const WALL_HEIGHT = 2.1;
 const STANDEE_VISUAL_SCALE = 1.35;
@@ -72,9 +79,16 @@ export class ArenaView {
   private readonly sanctumBeamMat: THREE.ShaderMaterial;
   private readonly openGateFx = new THREE.Group();
   private readonly gateChevrons = new THREE.Group();
+  private readonly floorMeshes: THREE.Mesh[] = [];
+  private sanctumMesh!: THREE.Mesh;
+  private sanctumRim!: THREE.Mesh;
+  private pbr: ArenaPbrLibrary | null = null;
   private art: CombatArt | null = null;
 
-  constructor(artPromise: Promise<CombatArt>) {
+  constructor(
+    artPromise: Promise<CombatArt>,
+    renderer: THREE.WebGLRenderer,
+  ) {
     this.buildArena();
     const hero = createStandee(
       { file: "abhimanyu.png", scale: 1.15, ring: "double", ringColor: "#f4c24e", name: "Abhimanyu" },
@@ -133,16 +147,22 @@ export class ArenaView {
     this.root.add(this.sanctumBeam);
     this.root.add(this.gateChevrons);
 
-    this.ready = artPromise.then((art) => {
+    this.ready = Promise.all([artPromise, loadArenaPbrLibrary(renderer)]).then(([art, pbr]) => {
       this.art = art;
       applyStandeeTexture(this.playerRig, art.textures.abhimanyu);
       applyStandeeGuard(this.playerRig);
+      if (pbr) {
+        this.pbr = pbr;
+        this.applyPbrMaterials(pbr);
+      }
     });
   }
 
   private buildArena(): void {
+    const dustGeo = new THREE.CircleGeometry(72, 72);
+    applyWorldPlanarUvs(dustGeo, PBR_FLOOR_TILE_METERS, "circleXY");
     const dustPlain = new THREE.Mesh(
-      new THREE.CircleGeometry(72, 72),
+      dustGeo,
       new THREE.MeshStandardMaterial({
         color: 0xb89262,
         roughness: 0.96,
@@ -153,17 +173,23 @@ export class ArenaView {
     dustPlain.position.y = -0.04;
     dustPlain.receiveShadow = true;
     this.root.add(dustPlain);
+    this.floorMeshes.push(dustPlain);
 
+    const floorGeo = new THREE.CircleGeometry(OUTER_RIM_RADIUS + 4, 64);
+    applyWorldPlanarUvs(floorGeo, PBR_FLOOR_TILE_METERS, "circleXY");
     const floor = new THREE.Mesh(
-      new THREE.CircleGeometry(OUTER_RIM_RADIUS + 4, 64),
+      floorGeo,
       new THREE.MeshStandardMaterial({ color: 0xc4a574, roughness: 0.9, metalness: 0.03 }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     this.root.add(floor);
+    this.floorMeshes.push(floor);
 
+    const sanctumGeo = new THREE.CircleGeometry(SANCTUM_RADIUS - 0.35, 48);
+    applyWorldPlanarUvs(sanctumGeo, PBR_FLOOR_TILE_METERS, "circleXY");
     const sanctum = new THREE.Mesh(
-      new THREE.CircleGeometry(SANCTUM_RADIUS, 48),
+      sanctumGeo,
       new THREE.MeshStandardMaterial({
         color: 0xf4c24e,
         emissive: 0xf4c24e,
@@ -174,6 +200,23 @@ export class ArenaView {
     sanctum.rotation.x = -Math.PI / 2;
     sanctum.position.y = 0.02;
     this.root.add(sanctum);
+    this.sanctumMesh = sanctum;
+
+    const sanctumRim = new THREE.Mesh(
+      new THREE.TorusGeometry(SANCTUM_RADIUS - 0.15, 0.16, 10, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0xe8d2a8,
+        emissive: 0x8a7048,
+        emissiveIntensity: 0.12,
+        roughness: 0.75,
+        metalness: 0.35,
+      }),
+    );
+    sanctumRim.rotation.x = -Math.PI / 2;
+    sanctumRim.position.y = 0.05;
+    sanctumRim.receiveShadow = true;
+    this.root.add(sanctumRim);
+    this.sanctumRim = sanctumRim;
 
     for (const id of [3, 2, 1] as RingId[]) {
       const g = this.ringGroups[id];
@@ -232,20 +275,25 @@ export class ArenaView {
     const r = RING_RADIUS[id];
     const inner = r - WALL_HALF_WIDTH;
     const outer = r + WALL_HALF_WIDTH;
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: 0xc19a6b,
-      roughness: 0.86,
-      metalness: 0.04,
-      polygonOffset: true,
-      polygonOffsetFactor: 2,
-      polygonOffsetUnits: 2,
-    });
-    const rimMat = new THREE.MeshStandardMaterial({
-      color: 0xe8d2a8,
-      emissive: 0x8a7048,
-      emissiveIntensity: 0.12,
-      roughness: 0.75,
-    });
+    const wallMat =
+      this.pbr !== null
+        ? cloneArenaMaterial(this.pbr.wall)
+        : new THREE.MeshStandardMaterial({
+            color: 0xc19a6b,
+            roughness: 0.86,
+            metalness: 0.04,
+            polygonOffset: true,
+            polygonOffsetFactor: 2,
+            polygonOffsetUnits: 2,
+          });
+    const rimMat =
+      this.pbr !== null
+        ? cloneArenaMaterial(this.pbr.wallCap)
+        : new THREE.MeshStandardMaterial({
+            color: 0xb8a898,
+            roughness: 0.86,
+            metalness: 0.04,
+          });
     const seg = 12;
     const step = (Math.PI * 2) / seg;
     for (let i = 0; i < seg; i++) {
@@ -269,13 +317,21 @@ export class ArenaView {
         gate.castShadow = false;
         gate.receiveShadow = true;
         g.add(gate);
+        const pillarMat =
+          this.pbr !== null
+            ? cloneArenaMaterial(this.pbr.brass)
+            : new THREE.MeshStandardMaterial({
+                color: 0xffc04a,
+                emissive: 0xffa500,
+                emissiveIntensity: 0.9,
+              });
+        if (this.pbr) {
+          pillarMat.emissive.setHex(0x5a4018);
+          pillarMat.emissiveIntensity = 0.12;
+        }
         const pillar = new THREE.Mesh(
           new THREE.BoxGeometry(0.35, WALL_HEIGHT * 1.05, 0.35),
-          new THREE.MeshStandardMaterial({
-            color: 0xffc04a,
-            emissive: 0xffa500,
-            emissiveIntensity: 0.9,
-          }),
+          pillarMat,
         );
         const cx = Math.cos(mid) * r;
         const cz = -Math.sin(mid) * r;
@@ -536,6 +592,17 @@ export class ArenaView {
 
   standeeReport(): { ready: boolean; loaded: string[] } {
     return { ready: this.art !== null, loaded: this.art ? Object.keys(this.art.textures) : [] };
+  }
+
+  private applyPbrMaterials(pbr: ArenaPbrLibrary): void {
+    for (const mesh of this.floorMeshes) {
+      mesh.material = cloneArenaMaterial(pbr.floor);
+    }
+    this.sanctumMesh.material = cloneArenaMaterial(pbr.sanctumFloor);
+    this.sanctumRim.material = cloneArenaMaterial(pbr.brass);
+    for (const id of [3, 2, 1] as RingId[]) {
+      this.rebuildRing(id);
+    }
   }
 }
 

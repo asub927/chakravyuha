@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "textures:fetch": "node scripts/fetchPolyhavenPbr.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

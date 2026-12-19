@@ -61,7 +61,7 @@ key.shadow.camera.bottom = -28;
 scene.add(key);
 
 const artPromise = loadCombatArt();
-const arena = new ArenaView(artPromise);
+const arena = new ArenaView(artPromise, renderer);
 scene.add(arena.root);
 const combatCam = new CombatCamera(window.innerWidth / window.innerHeight);
 const vfx = new CombatVfx(scene, combatCam.sineShake);
