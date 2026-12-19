@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { PBR_WALL_UV_SCALE } from "../render/pbrUv";
 
 export function sectorCenterAngle(sector: number): number {
   return sector * (Math.PI / 4);
@@ -20,9 +21,11 @@ export function annularSectorGeometry(
   theta1: number,
   height: number,
   segments = 7,
+  uvScale = PBR_WALL_UV_SCALE,
 ): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
 
   const pushVertex = (
@@ -32,10 +35,13 @@ export function annularSectorGeometry(
     nx: number,
     ny: number,
     nz: number,
+    u: number,
+    v: number,
   ): number => {
     const i = positions.length / 3;
     positions.push(x, y, z);
     normals.push(nx, ny, nz);
+    uvs.push(u * uvScale, v * uvScale);
     return i;
   };
 
@@ -48,10 +54,10 @@ export function annularSectorGeometry(
     const t = theta0 + ((theta1 - theta0) * i) / segments;
     const c = Math.cos(t);
     const s = -Math.sin(t);
-    top.push(pushVertex(outer * c, y1, outer * s, 0, 1, 0));
-    top.push(pushVertex(inner * c, y1, inner * s, 0, 1, 0));
-    bot.push(pushVertex(outer * c, y0, outer * s, 0, -1, 0));
-    bot.push(pushVertex(inner * c, y0, inner * s, 0, -1, 0));
+    top.push(pushVertex(outer * c, y1, outer * s, 0, 1, 0, outer * c, outer * s));
+    top.push(pushVertex(inner * c, y1, inner * s, 0, 1, 0, inner * c, inner * s));
+    bot.push(pushVertex(outer * c, y0, outer * s, 0, -1, 0, outer * c, outer * s));
+    bot.push(pushVertex(inner * c, y0, inner * s, 0, -1, 0, inner * c, inner * s));
   }
   for (let i = 0; i < segments; i++) {
     const a = top[i * 2]!;
@@ -77,8 +83,9 @@ export function annularSectorGeometry(
       const s = -Math.sin(t);
       const nx = (outward ? 1 : -1) * c;
       const nz = (outward ? 1 : -1) * s;
-      pushVertex(radius * c, y1, radius * s, nx, 0, nz);
-      pushVertex(radius * c, y0, radius * s, nx, 0, nz);
+      const arcU = t * radius;
+      pushVertex(radius * c, y1, radius * s, nx, 0, nz, arcU, y1);
+      pushVertex(radius * c, y0, radius * s, nx, 0, nz, arcU, y0);
     }
     for (let i = 0; i < segments; i++) {
       const a = start + i * 2;
@@ -99,10 +106,10 @@ export function annularSectorGeometry(
     const tz = -Math.cos(theta);
     const nx = flip ? -tx : tx;
     const nz = flip ? -tz : tz;
-    const i0 = pushVertex(outer * c, y1, outer * s, nx, 0, nz);
-    const i1 = pushVertex(inner * c, y1, inner * s, nx, 0, nz);
-    const i2 = pushVertex(outer * c, y0, outer * s, nx, 0, nz);
-    const i3 = pushVertex(inner * c, y0, inner * s, nx, 0, nz);
+    const i0 = pushVertex(outer * c, y1, outer * s, nx, 0, nz, outer * c, outer * s);
+    const i1 = pushVertex(inner * c, y1, inner * s, nx, 0, nz, inner * c, inner * s);
+    const i2 = pushVertex(outer * c, y0, outer * s, nx, 0, nz, outer * c, outer * s);
+    const i3 = pushVertex(inner * c, y0, inner * s, nx, 0, nz, inner * c, inner * s);
     if (flip) indices.push(i0, i2, i1, i1, i2, i3);
     else indices.push(i0, i1, i2, i1, i3, i2);
   };
@@ -112,6 +119,7 @@ export function annularSectorGeometry(
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   return geometry;
 }

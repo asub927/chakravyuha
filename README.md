@@ -27,4 +27,4 @@ npm run build
 - **M** — mute audio
 - **F2** — feedback snapshot modal
 
-Assets: `public/art/ack/` (10 PNGs) and `public/audio/` (13 MP3s). All URLs are relative for `/chakravyuha/` GitHub Pages hosting.
+Assets: `public/art/ack/` (10 PNGs), `public/audio/` (MP3 cues), and Round 7 tiled PBR surfaces in `public/textures/` (see `CREDITS.md` for Poly Haven CC0 slugs). Regenerate textures with `npm run textures:fetch`. All URLs are relative for `/chakravyuha/` GitHub Pages hosting.
