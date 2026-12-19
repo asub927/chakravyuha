@@ -46,7 +46,7 @@ function enemy(
 
 /** South outer rim (+Z), facing inward toward sanctum (−Z). */
 export function createInitialCombatState(): CombatState {
-  const start: Vec2 = { x: 0, z: 29 };
+  const start: Vec2 = { x: 0, z: 27.6 };
   let nextId = 1;
   const enemies: EnemyState[] = [
     enemy(nextId++, "spearman", "kaurava_soldier", { x: -5, z: 22 }, 2),

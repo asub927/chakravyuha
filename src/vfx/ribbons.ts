@@ -50,8 +50,8 @@ export class RibbonVfx {
   private readonly beams: RibbonStrip[] = [];
 
   constructor() {
-    this.bowInk = this.createStrip(0x14100e, false, 0.88, 0.22);
-    this.bowCore = this.createStrip(0xffe8a8, false, 0.82, 0.1);
+    this.bowInk = this.createStrip(0x141210, false, 0.75, 0.28);
+    this.bowCore = this.createStrip(0xfff1c2, false, 0.82, 0.11);
     this.bowLeft = this.createStrip(0xffd0c0, false, 0.72, 0.07);
     this.bowRight = this.createStrip(0xffd0c0, false, 0.72, 0.07);
     this.group.add(this.bowInk, this.bowCore, this.bowLeft, this.bowRight);
@@ -91,6 +91,15 @@ export class RibbonVfx {
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     return mesh;
+  }
+
+  private setStripColor(mesh: THREE.Mesh, hex: number): void {
+    const c = new THREE.Color(hex);
+    const attr = mesh.geometry.getAttribute("color") as THREE.BufferAttribute;
+    for (let i = 0; i < attr.count; i++) {
+      attr.setXYZ(i, c.r, c.g, c.b);
+    }
+    attr.needsUpdate = true;
   }
 
   triggerPerfectFlash(): void {
@@ -137,8 +146,8 @@ export class RibbonVfx {
     const chargeT = Math.min(1, p.drawTime / PERFECT_SHOT_MAX);
     const show = drawing;
     const perfectOrFlash = perfect || this.perfectFlash > 0;
-    this.bowInk.visible = show && !perfectOrFlash;
-    this.bowCore.visible = show && !perfectOrFlash;
+    this.bowInk.visible = show;
+    this.bowCore.visible = show;
     this.bowLeft.visible = show;
     this.bowRight.visible = show;
     if (!show) return;
@@ -147,11 +156,20 @@ export class RibbonVfx {
     const aimAng = Math.atan2(p.aim.z, p.aim.x);
     const narrow = perfect ? 0.025 : ((24 * Math.PI) / 180) * (1 - chargeT * 0.6);
     const len = perfectOrFlash ? 6.5 : 9;
+    const perfectColorT = perfectOrFlash
+      ? 1
+      : Math.min(1, p.drawTime / PERFECT_SHOT_MAX);
+    const coreColor = new THREE.Color(0xfff1c2).lerp(new THREE.Color(0xffae34), perfectColorT);
+    this.setStripColor(this.bowCore, coreColor.getHex());
+    this.setStripColor(this.bowInk, 0x141210);
+    (this.bowInk.material as THREE.ShaderMaterial).uniforms.uOpacity!.value = 0.75;
 
-    this.orientBowRibbon(this.bowCore, origin, aimAng, len, 0.1, camera);
-    this.orientBowRibbon(this.bowInk, origin, aimAng, len, 0.18, camera);
-    this.orientBowRibbon(this.bowLeft, origin, aimAng - narrow, len, 0.07, camera);
-    this.orientBowRibbon(this.bowRight, origin, aimAng + narrow, len, 0.07, camera);
+    this.orientBowRibbon(this.bowCore, origin, aimAng, len, 0.11, camera);
+    this.orientBowRibbon(this.bowInk, origin, aimAng, len, 0.28, camera);
+    this.orientBowRibbon(this.bowLeft, origin, aimAng - narrow, len, 0.06, camera);
+    this.orientBowRibbon(this.bowRight, origin, aimAng + narrow, len, 0.06, camera);
+    this.setStripColor(this.bowLeft, coreColor.getHex());
+    this.setStripColor(this.bowRight, coreColor.getHex());
 
     if (this.perfectFlash > 0) {
       this.perfectFlash -= 1 / 60;

@@ -8,7 +8,7 @@ import {
   POINT_LIGHT_STANDEE_CLEARANCE,
 } from "./constants";
 
-const WARM_COLORS = [0xff9c42, 0xf4c24e, 0xe0483e];
+const WARM_COLORS = [0xffd296, 0xffc878, 0xffae34];
 
 interface PoolSlot {
   light: THREE.PointLight;
@@ -22,7 +22,7 @@ export class PointLightPool {
 
   constructor(scene: THREE.Scene) {
     for (let i = 0; i < POINT_LIGHT_POOL_MAX; i++) {
-      const light = new THREE.PointLight(0xf4c24e, 0, POINT_LIGHT_DISTANCE_MAX, POINT_LIGHT_DECAY);
+      const light = new THREE.PointLight(0xffd296, 0, POINT_LIGHT_DISTANCE_MAX, POINT_LIGHT_DECAY);
       light.visible = false;
       scene.add(light);
       this.lights.push(light);

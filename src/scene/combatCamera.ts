@@ -39,7 +39,7 @@ export class CombatCamera {
     this.lookTarget.set(
       player.x * (1 - centerBlend) + ax * 2.5,
       1.22,
-      player.z * (1 - centerBlend) + az * 2.5,
+      player.z * (1 - centerBlend) + az * 2.5 + 1.1,
     );
     const height = 18.6;
     const behind = 14.2;

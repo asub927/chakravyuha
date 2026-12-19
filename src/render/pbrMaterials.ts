@@ -33,6 +33,11 @@ export interface ArenaPbrLibrary {
 }
 
 const FLOOR_WALL_NORMAL_SCALE = new THREE.Vector2(0.85, 0.85);
+
+/** Game Art soapstone floor tint (cool slate multiply on albedo). */
+export const SOAPSTONE_FLOOR_TINT = 0x78808c;
+export const SOAPSTONE_FLOOR_ROUGHNESS = 0.78;
+export const SOAPSTONE_FLOOR_ENV_INTENSITY = 0.45;
 const BRASS_NORMAL_SCALE = new THREE.Vector2(0.55, 0.55);
 
 function configureColorTexture(texture: THREE.Texture, anisotropy: number): THREE.Texture {
@@ -146,12 +151,13 @@ export async function loadArenaPbrLibrary(
     metalness: 0.02,
   });
   bindMaps(floor, floorMaps, floorRepeat, {
-    color: 0xffffff,
+    color: SOAPSTONE_FLOOR_TINT,
     metalness: 0.04,
-    roughness: 1.0,
+    roughness: SOAPSTONE_FLOOR_ROUGHNESS,
     useMetalnessMap: true,
     normalScale: FLOOR_WALL_NORMAL_SCALE,
   });
+  floor.envMapIntensity = SOAPSTONE_FLOOR_ENV_INTENSITY;
 
   const wall = new THREE.MeshStandardMaterial({
     color: 0xffffff,
