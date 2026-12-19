@@ -32,7 +32,8 @@ export interface ArenaPbrLibrary {
   sanctumFloor: THREE.MeshStandardMaterial;
 }
 
-const NORMAL_SCALE = new THREE.Vector2(0.85, 0.85);
+const FLOOR_WALL_NORMAL_SCALE = new THREE.Vector2(0.85, 0.85);
+const BRASS_NORMAL_SCALE = new THREE.Vector2(0.55, 0.55);
 
 function configureColorTexture(texture: THREE.Texture, anisotropy: number): THREE.Texture {
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -93,6 +94,7 @@ function bindMaps(
     metalness?: number;
     roughness?: number;
     useMetalnessMap?: boolean;
+    normalScale?: THREE.Vector2;
   },
 ): void {
   const { albedo, normal, roughness, metalness } = maps;
@@ -104,7 +106,9 @@ function bindMaps(
   material.map = albedo;
   material.normalMap = normal;
   material.normalMapType = THREE.TangentSpaceNormalMap;
-  material.normalScale.copy(NORMAL_SCALE);
+  if (options?.normalScale) {
+    material.normalScale.copy(options.normalScale);
+  }
   material.roughnessMap = roughness;
   if (options?.useMetalnessMap && metalness) {
     material.metalnessMap = metalness;
@@ -142,10 +146,11 @@ export async function loadArenaPbrLibrary(
     metalness: 0.02,
   });
   bindMaps(floor, floorMaps, floorRepeat, {
-    color: 0xcc9a5a,
-    metalness: 0.03,
-    roughness: 0.94,
+    color: 0xffffff,
+    metalness: 0.04,
+    roughness: 1.0,
     useMetalnessMap: true,
+    normalScale: FLOOR_WALL_NORMAL_SCALE,
   });
 
   const wall = new THREE.MeshStandardMaterial({
@@ -157,10 +162,11 @@ export async function loadArenaPbrLibrary(
     polygonOffsetUnits: 2,
   });
   bindMaps(wall, wallMaps, wallRepeat, {
-    color: 0xa89888,
-    metalness: 0.05,
-    roughness: 0.9,
+    color: 0xffffff,
+    metalness: 0.04,
+    roughness: 1.0,
     useMetalnessMap: true,
+    normalScale: FLOOR_WALL_NORMAL_SCALE,
   });
 
   const wallCap = wall.clone();
@@ -169,14 +175,15 @@ export async function loadArenaPbrLibrary(
 
   const brass = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    roughness: 0.35,
-    metalness: 0.7,
+    roughness: 1.0,
+    metalness: 0.82,
   });
   bindMaps(brass, brassMaps, brassRepeat, {
     color: 0xc9a45c,
-    metalness: 0.7,
-    roughness: 0.35,
+    metalness: 0.82,
+    roughness: 1.0,
     useMetalnessMap: true,
+    normalScale: BRASS_NORMAL_SCALE,
   });
   brass.emissive.setHex(0x3a2810);
   brass.emissiveIntensity = 0.08;

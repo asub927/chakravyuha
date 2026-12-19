@@ -80,6 +80,8 @@ let astraPressed = false;
 let chargeReadyPlayed = false;
 let perfectPlayed = false;
 let mobileMove = { x: 0, z: 0 };
+let controlsHintDismissed = false;
+let controlsFadeTimer = 0;
 const pointer = { x: 0, y: 0 };
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -192,6 +194,7 @@ function handleEvents(events: ReturnType<typeof stepSimulation>): void {
   for (const ev of events) {
     switch (ev.kind) {
       case "player_shot":
+        dismissControlsHint();
         sound.stopBowDraw();
         if (ev.arrowKind === "perfect") {
           sound.play("piercing_astra_release");
@@ -264,6 +267,12 @@ function handleEvents(events: ReturnType<typeof stepSimulation>): void {
   vfx.onEvents(events, state, combatCam.camera);
 }
 
+function dismissControlsHint(): void {
+  if (controlsHintDismissed) return;
+  controlsHintDismissed = true;
+  hud.dismissControlsHint();
+}
+
 function restart(): void {
   state = createInitialCombatState();
   resetInputBuffers();
@@ -274,6 +283,9 @@ function restart(): void {
   sound.stopBowDraw();
   story.reset();
   combatCam.hitstopPause = 0;
+  controlsHintDismissed = false;
+  controlsFadeTimer = 0;
+  hud.showControlsHint();
   hud.render(state);
   const cap = story.opening();
   if (cap) {
@@ -410,6 +422,7 @@ window.__CHAKRA__ = {
 async function boot(): Promise<void> {
   await arena.ready;
   await sound.load();
+  hud.showControlsHint();
   hud.render(state);
   const cap = story.opening();
   if (cap) {
@@ -429,7 +442,12 @@ function frame(now: number): void {
   const input = frameInput();
   const events = stepSimulation(state, input, rawDt);
   if (state.player.dodgeTime > 0 && prevDodge <= 0) {
+    dismissControlsHint();
     sound.play("dodge_whoosh");
+  }
+  if (!controlsHintDismissed) {
+    controlsFadeTimer += rawDt;
+    if (controlsFadeTimer >= 6) dismissControlsHint();
   }
   handleEvents(events);
   const cap = story.poll(state);

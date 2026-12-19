@@ -157,8 +157,11 @@ export class PostPipeline {
     this.width = w;
     this.height = h;
 
+    const msaaSamples = renderer.capabilities.isWebGL2 ? 4 : 0;
+
     this.sceneRT = new THREE.WebGLRenderTarget(w, h, {
       type,
+      samples: msaaSamples,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       depthBuffer: true,

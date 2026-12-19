@@ -40,7 +40,7 @@ import {
 } from "../render/pbrMaterials";
 import { PBR_FLOOR_TILE_METERS } from "../render/pbrUv";
 
-const WALL_HEIGHT = 2.1;
+const WALL_HEIGHT = 1.58;
 const STANDEE_VISUAL_SCALE = 1.35;
 
 function isCrackedGateAngle(mid: number): boolean {
@@ -84,6 +84,18 @@ export class ArenaView {
   private sanctumRim!: THREE.Mesh;
   private pbr: ArenaPbrLibrary | null = null;
   private art: CombatArt | null = null;
+  private readonly occluderWalls: {
+    mesh: THREE.Mesh;
+    ring: RingId;
+    localMid: number;
+  }[] = [];
+  private readonly occlusionScratch = {
+    viewX: 0,
+    viewZ: 0,
+    viewLen: 1,
+    camX: 0,
+    camZ: 0,
+  };
 
   constructor(
     artPromise: Promise<CombatArt>,
@@ -227,41 +239,106 @@ export class ArenaView {
     }
   }
 
+  private brassGateMaterial(): THREE.MeshStandardMaterial {
+    if (this.pbr) {
+      const m = cloneArenaMaterial(this.pbr.brass);
+      m.emissive.setHex(0x5a4018);
+      m.emissiveIntensity = 0.22;
+      return m;
+    }
+    return new THREE.MeshStandardMaterial({
+      color: 0xc9a45c,
+      emissive: 0xf4c24e,
+      emissiveIntensity: 0.35,
+      metalness: 0.82,
+      roughness: 0.45,
+    });
+  }
+
   private buildOpenGateFx(id: RingId): void {
     const r = RING_RADIUS[id];
-    for (const ga of OPEN_GATE_ANGLES) {
-      const brazier = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.25, 0.35, 0.9, 8),
-        new THREE.MeshStandardMaterial({
-          color: 0x4a9c62,
-          emissive: 0xf4c24e,
-          emissiveIntensity: 0.75 * GATE_BEACON_HDR,
-        }),
-      );
-      const cx = Math.cos(ga) * r;
-      const cz = -Math.sin(ga) * r;
-      brazier.position.set(cx, 0.45, cz);
-      brazier.userData.ring = id;
-      brazier.userData.localAngle = ga;
-      brazier.userData.kind = "beacon";
-      this.openGateFx.add(brazier);
+    const gateSpan = GATE_ARC * 2.4;
+    const chevronShape = new THREE.Shape();
+    chevronShape.moveTo(-0.42, 0.12);
+    chevronShape.lineTo(0.42, 0.12);
+    chevronShape.lineTo(0, -0.38);
+    chevronShape.lineTo(-0.42, 0.12);
+    const chevronGeo = new THREE.ShapeGeometry(chevronShape);
 
-      for (let step = 0; step < 4; step++) {
-        const chevron = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.1, 0.55),
-          new THREE.MeshBasicMaterial({
-            color: 0x3dcc6e,
+    for (const ga of OPEN_GATE_ANGLES) {
+      const threshold = new THREE.Group();
+      threshold.userData.ring = id;
+      threshold.userData.localAngle = ga;
+      threshold.userData.kind = "threshold";
+
+      const jambMat = this.brassGateMaterial();
+      const jambH = WALL_HEIGHT * 0.92;
+      const jambW = 0.28;
+      const tangent = ga + Math.PI / 2;
+      const jambOffset = gateSpan * 0.42;
+      for (const sign of [-1, 1]) {
+        const jamb = new THREE.Mesh(new THREE.BoxGeometry(jambW, jambH, jambW * 0.9), jambMat);
+        jamb.position.set(Math.cos(tangent) * jambOffset * sign, jambH * 0.5, -Math.sin(tangent) * jambOffset * sign);
+        threshold.add(jamb);
+
+        const brazier = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.2, 0.22, 10),
+          cloneArenaMaterial(jambMat),
+        );
+        brazier.position.set(jamb.position.x, jambH + 0.12, jamb.position.z);
+        threshold.add(brazier);
+
+        const flame = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 10, 8),
+          new THREE.MeshStandardMaterial({
+            color: 0xffe9a8,
+            emissive: 0xf4c24e,
+            emissiveIntensity: 0.85 * GATE_BEACON_HDR,
             transparent: true,
             opacity: 0.92,
-            side: THREE.DoubleSide,
             depthWrite: false,
           }),
         );
+        flame.position.set(jamb.position.x, jambH + 0.32, jamb.position.z);
+        flame.userData.kind = "flame";
+        threshold.add(flame);
+      }
+
+      const arch = new THREE.Mesh(
+        new THREE.TorusGeometry(gateSpan * 0.52, 0.11, 8, 20, Math.PI * 0.92),
+        cloneArenaMaterial(jambMat),
+      );
+      arch.rotation.y = ga - Math.PI / 2;
+      arch.position.y = jambH * 0.98;
+      threshold.add(arch);
+
+      const cx = Math.cos(ga) * r;
+      const cz = -Math.sin(ga) * r;
+      threshold.position.set(cx, 0, cz);
+      threshold.rotation.y = -ga + Math.PI / 2;
+      this.openGateFx.add(threshold);
+
+      for (let step = 0; step < 4; step++) {
+        const chevron = new THREE.Mesh(
+          chevronGeo,
+          new THREE.MeshStandardMaterial({
+            color: 0xd4b85a,
+            emissive: 0xc9a227,
+            emissiveIntensity: 0.35,
+            metalness: 0.35,
+            roughness: 0.55,
+            transparent: true,
+            opacity: 0.9,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+          }),
+        );
         chevron.rotation.x = -Math.PI / 2;
-        chevron.rotation.z = Math.PI;
         chevron.userData.ring = id;
         chevron.userData.localAngle = ga;
-        chevron.userData.inward = step * 0.85 + 0.6;
+        chevron.userData.inward = step * 0.85 + 0.65;
         this.gateChevrons.add(chevron);
       }
     }
@@ -272,6 +349,9 @@ export class ArenaView {
     const cracks = this.crackedGroups[id];
     g.clear();
     cracks.clear();
+    for (let i = this.occluderWalls.length - 1; i >= 0; i--) {
+      if (this.occluderWalls[i]!.ring === id) this.occluderWalls.splice(i, 1);
+    }
     const r = RING_RADIUS[id];
     const inner = r - WALL_HALF_WIDTH;
     const outer = r + WALL_HALF_WIDTH;
@@ -340,10 +420,12 @@ export class ArenaView {
         continue;
       }
       const geo = annularSectorGeometry(inner, outer, t0, t1, WALL_HEIGHT);
-      const mesh = new THREE.Mesh(geo, wallMat);
+      const mesh = new THREE.Mesh(geo, wallMat.clone());
       mesh.castShadow = false;
       mesh.receiveShadow = true;
+      mesh.userData.localMid = mid;
       g.add(mesh);
+      this.occluderWalls.push({ mesh, ring: id, localMid: mid });
       const rimGeo = annularSectorGeometry(inner, outer, t0, t1, 0.14);
       const rim = new THREE.Mesh(rimGeo, rimMat);
       rim.position.y = WALL_HEIGHT - 0.07;
@@ -469,9 +551,15 @@ export class ArenaView {
         state.rings[ring].crackedDestroyed,
       );
       child.visible = open;
-      child.position.set(Math.cos(world) * r, 0.45, -Math.sin(world) * r);
-      const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = GATE_BEACON_HDR * beaconPulse;
+      child.position.set(Math.cos(world) * r, 0, -Math.sin(world) * r);
+      child.rotation.y = -world + Math.PI / 2;
+      child.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        if (obj.userData.kind === "flame") {
+          const mat = obj.material as THREE.MeshStandardMaterial;
+          mat.emissiveIntensity = GATE_BEACON_HDR * beaconPulse;
+        }
+      });
     }
 
     for (const child of this.gateChevrons.children) {
@@ -559,6 +647,52 @@ export class ArenaView {
       }
     }
     this.syncTelegraphs(state);
+    this.updateWallOcclusion(state, camera);
+  }
+
+  private updateWallOcclusion(state: CombatState, camera: THREE.Camera): void {
+    const px = state.player.pos.x;
+    const pz = state.player.pos.z;
+    const cx = camera.position.x;
+    const cz = camera.position.z;
+    const scratch = this.occlusionScratch;
+    scratch.viewX = px - cx;
+    scratch.viewZ = pz - cz;
+    scratch.viewLen = Math.hypot(scratch.viewX, scratch.viewZ) || 1;
+    scratch.camX = cx;
+    scratch.camZ = cz;
+
+    for (const seg of this.occluderWalls) {
+      const ringAngle = state.rings[seg.ring].angleRad;
+      const worldAng = ringAngle + seg.localMid;
+      const r = RING_RADIUS[seg.ring];
+      const wx = Math.cos(worldAng) * r;
+      const wz = -Math.sin(worldAng) * r;
+      const tx = wx - scratch.camX;
+      const tz = wz - scratch.camZ;
+      const t =
+        (tx * scratch.viewX + tz * scratch.viewZ) / (scratch.viewLen * scratch.viewLen);
+      const perp = Math.hypot(
+        tx - t * scratch.viewX,
+        tz - t * scratch.viewZ,
+      );
+      const blocks = t > 0.04 && t < 0.94 && perp < WALL_HALF_WIDTH * 2.1;
+      const mat = seg.mesh.material as THREE.MeshStandardMaterial;
+      if (blocks) {
+        mat.transparent = true;
+        mat.opacity = 0.2;
+        mat.depthWrite = false;
+        mat.emissive.setHex(0xc9a45c);
+        mat.emissiveIntensity = 0.38;
+      } else {
+        mat.transparent = false;
+        mat.opacity = 1;
+        mat.depthWrite = true;
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+      }
+      mat.needsUpdate = true;
+    }
   }
 
   spawnHitSpark(pos: { x: number; z: number }): void {
@@ -600,8 +734,11 @@ export class ArenaView {
     }
     this.sanctumMesh.material = cloneArenaMaterial(pbr.sanctumFloor);
     this.sanctumRim.material = cloneArenaMaterial(pbr.brass);
+    this.openGateFx.clear();
+    this.gateChevrons.clear();
     for (const id of [3, 2, 1] as RingId[]) {
       this.rebuildRing(id);
+      this.buildOpenGateFx(id);
     }
   }
 }

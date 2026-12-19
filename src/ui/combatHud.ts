@@ -12,6 +12,11 @@ export interface CombatHudHandlers {
   onMute: () => void;
 }
 
+function isCompactHud(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(max-width: 480px)").matches;
+}
+
 const ASTRA_LABELS: Record<1 | 2 | 3, string> = {
   1: "Raudra-Bana",
   2: "Agneyastra",
@@ -31,7 +36,10 @@ export class CombatHud {
   private readonly bossBar: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly controlsHint: HTMLElement;
+  private readonly helpBtn: HTMLButtonElement;
   private storyTimer = 0;
+  private minimapPixels = 168;
 
   constructor(host: HTMLElement, handlers: CombatHudHandlers) {
     host.innerHTML = "";
@@ -73,7 +81,23 @@ export class CombatHud {
     this.muteBtn.dataset.testid = "mute-toggle";
     this.muteBtn.textContent = "Mute (M)";
     this.muteBtn.addEventListener("click", handlers.onMute);
-    this.root.append(this.muteBtn);
+
+    this.controlsHint = document.createElement("div");
+    this.controlsHint.className = "controls-hint";
+    this.controlsHint.dataset.testid = "controls-hint";
+    this.controlsHint.innerHTML =
+      "<strong>WASD</strong> Move · <strong>Hold LMB</strong> Draw &amp; Perfect Release · " +
+      "<strong>Space</strong> Dodge · <strong>RMB / F</strong> Parry · <strong>1–3</strong> Astras";
+
+    this.helpBtn = document.createElement("button");
+    this.helpBtn.type = "button";
+    this.helpBtn.className = "help-toggle";
+    this.helpBtn.dataset.testid = "help-toggle";
+    this.helpBtn.textContent = "?";
+    this.helpBtn.title = "Show controls";
+    this.helpBtn.addEventListener("click", () => this.showControlsHint());
+
+    this.root.append(this.muteBtn, this.helpBtn, this.controlsHint);
 
     this.story = document.createElement("div");
     this.story.className = "story-caption";
@@ -107,7 +131,26 @@ export class CombatHud {
   }
 
   setMuted(muted: boolean): void {
-    this.muteBtn.textContent = muted ? "Unmute (M)" : "Mute (M)";
+    this.muteBtn.textContent = muted ? "🔈" : "🔇";
+    this.muteBtn.setAttribute("aria-label", muted ? "Unmute (M)" : "Mute (M)");
+  }
+
+  dismissControlsHint(): void {
+    this.controlsHint.classList.add("faded");
+  }
+
+  showControlsHint(): void {
+    this.controlsHint.classList.remove("faded");
+  }
+
+  private syncHudLayout(): void {
+    const compact = isCompactHud();
+    const size = compact ? 90 : 168;
+    if (size !== this.minimapPixels) {
+      this.minimapPixels = size;
+      this.minimap.width = size;
+      this.minimap.height = size;
+    }
   }
 
   showStory(caption: StoryCaption): void {
@@ -129,6 +172,7 @@ export class CombatHud {
   }
 
   render(state: CombatState): void {
+    this.syncHudLayout();
     this.hpEl.innerHTML = "";
     for (let i = 0; i < 5; i++) {
       const pip = document.createElement("span");
