@@ -38,15 +38,15 @@ export class CombatCamera {
     const centerBlend = 0.42;
     this.lookTarget.set(
       player.x * (1 - centerBlend) + ax * 2.5,
-      1.05,
+      1.22,
       player.z * (1 - centerBlend) + az * 2.5,
     );
-    const height = 17.5;
-    const behind = 13;
+    const height = 18.6;
+    const behind = 14.2;
     const target = new THREE.Vector3(
-      player.x - ax * 2.2,
+      player.x - ax * 1.8,
       height,
-      player.z + behind,
+      player.z + behind + 1.15,
     );
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 3.5);

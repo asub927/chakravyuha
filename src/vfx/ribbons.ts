@@ -50,10 +50,10 @@ export class RibbonVfx {
   private readonly beams: RibbonStrip[] = [];
 
   constructor() {
-    this.bowInk = this.createStrip(0x1f1916, false, 0.55);
-    this.bowCore = this.createStrip(0xf7e7c1, false, 0.55);
-    this.bowLeft = this.createStrip(0xf7e7c1, false, 0.5);
-    this.bowRight = this.createStrip(0xf7e7c1, false, 0.5);
+    this.bowInk = this.createStrip(0x14100e, false, 0.88, 0.22);
+    this.bowCore = this.createStrip(0xffe8a8, false, 0.82, 0.1);
+    this.bowLeft = this.createStrip(0xffd0c0, false, 0.72, 0.07);
+    this.bowRight = this.createStrip(0xffd0c0, false, 0.72, 0.07);
     this.group.add(this.bowInk, this.bowCore, this.bowLeft, this.bowRight);
   }
 
@@ -148,10 +148,10 @@ export class RibbonVfx {
     const narrow = perfect ? 0.025 : ((24 * Math.PI) / 180) * (1 - chargeT * 0.6);
     const len = perfectOrFlash ? 6.5 : 9;
 
-    this.orientBowRibbon(this.bowCore, origin, aimAng, len, 0.07, camera);
-    this.orientBowRibbon(this.bowInk, origin, aimAng, len, 0.12, camera);
-    this.orientBowRibbon(this.bowLeft, origin, aimAng - narrow, len, 0.05, camera);
-    this.orientBowRibbon(this.bowRight, origin, aimAng + narrow, len, 0.05, camera);
+    this.orientBowRibbon(this.bowCore, origin, aimAng, len, 0.1, camera);
+    this.orientBowRibbon(this.bowInk, origin, aimAng, len, 0.18, camera);
+    this.orientBowRibbon(this.bowLeft, origin, aimAng - narrow, len, 0.07, camera);
+    this.orientBowRibbon(this.bowRight, origin, aimAng + narrow, len, 0.07, camera);
 
     if (this.perfectFlash > 0) {
       this.perfectFlash -= 1 / 60;

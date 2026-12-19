@@ -30,10 +30,11 @@ float hash(vec2 p) {
 }
 
 void main() {
-  float fresnel = pow(1.0 - abs(dot(vNormal, vView)), 2.2);
+  float fresnel = pow(1.0 - abs(dot(vNormal, vView)), 3.1);
+  float vert = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.72, 1.0, vUv.y));
   float scroll = hash(vUv * vec2(3.0, 12.0) + uTime * 0.35);
   vec3 gold = mix(vec3(0.96, 0.76, 0.31), vec3(1.0, 0.95, 0.77), scroll);
-  float alpha = fresnel * (0.14 + scroll * 0.1) * uIntensity;
+  float alpha = fresnel * vert * (0.1 + scroll * 0.08) * uIntensity;
   alpha = min(alpha, ${SANCTUM_BEAM_ALPHA_MAX.toFixed(2)});
   gl_FragColor = vec4(gold * ${SANCTUM_BEAM_HDR.toFixed(2)}, alpha);
 }

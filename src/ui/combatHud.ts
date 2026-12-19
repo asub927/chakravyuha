@@ -12,11 +12,20 @@ export interface CombatHudHandlers {
   onMute: () => void;
 }
 
+function isCompactHud(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(max-width: 480px)").matches;
+}
+
 const ASTRA_LABELS: Record<1 | 2 | 3, string> = {
   1: "Raudra-Bana",
   2: "Agneyastra",
   3: "Vayavyastra",
 };
+
+const MUTE_ICON_ON = `<svg class="mute-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>`;
+
+const MUTE_ICON_OFF = `<svg class="mute-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>`;
 
 export class CombatHud {
   readonly root: HTMLElement;
@@ -31,7 +40,10 @@ export class CombatHud {
   private readonly bossBar: HTMLElement;
   private readonly banner: HTMLElement;
   private readonly muteBtn: HTMLButtonElement;
+  private readonly controlsHint: HTMLElement;
+  private readonly helpBtn: HTMLButtonElement;
   private storyTimer = 0;
+  private minimapPixels = 168;
 
   constructor(host: HTMLElement, handlers: CombatHudHandlers) {
     host.innerHTML = "";
@@ -71,9 +83,25 @@ export class CombatHud {
     this.muteBtn.type = "button";
     this.muteBtn.className = "mute-toggle";
     this.muteBtn.dataset.testid = "mute-toggle";
-    this.muteBtn.textContent = "Mute (M)";
     this.muteBtn.addEventListener("click", handlers.onMute);
-    this.root.append(this.muteBtn);
+    this.setMuted(false);
+
+    this.controlsHint = document.createElement("div");
+    this.controlsHint.className = "controls-hint";
+    this.controlsHint.dataset.testid = "controls-hint";
+    this.controlsHint.innerHTML =
+      "<strong>WASD</strong> Move · <strong>Hold LMB</strong> Draw &amp; Perfect Release · " +
+      "<strong>Space</strong> Dodge · <strong>RMB / F</strong> Parry · <strong>1–3</strong> Astras";
+
+    this.helpBtn = document.createElement("button");
+    this.helpBtn.type = "button";
+    this.helpBtn.className = "help-toggle";
+    this.helpBtn.dataset.testid = "help-toggle";
+    this.helpBtn.textContent = "?";
+    this.helpBtn.title = "Show controls";
+    this.helpBtn.addEventListener("click", () => this.showControlsHint());
+
+    this.root.append(this.muteBtn, this.helpBtn, this.controlsHint);
 
     this.story = document.createElement("div");
     this.story.className = "story-caption";
@@ -107,7 +135,29 @@ export class CombatHud {
   }
 
   setMuted(muted: boolean): void {
-    this.muteBtn.textContent = muted ? "Unmute (M)" : "Mute (M)";
+    const label = muted ? "Unmute (M)" : "Mute (M)";
+    this.muteBtn.innerHTML = muted ? MUTE_ICON_OFF : MUTE_ICON_ON;
+    this.muteBtn.setAttribute("aria-label", label);
+    this.muteBtn.title = label;
+    this.muteBtn.classList.toggle("muted", muted);
+  }
+
+  dismissControlsHint(): void {
+    this.controlsHint.classList.add("faded");
+  }
+
+  showControlsHint(): void {
+    this.controlsHint.classList.remove("faded");
+  }
+
+  private syncHudLayout(): void {
+    const compact = isCompactHud();
+    const size = compact ? 90 : 168;
+    if (size !== this.minimapPixels) {
+      this.minimapPixels = size;
+      this.minimap.width = size;
+      this.minimap.height = size;
+    }
   }
 
   showStory(caption: StoryCaption): void {
@@ -129,6 +179,7 @@ export class CombatHud {
   }
 
   render(state: CombatState): void {
+    this.syncHudLayout();
     this.hpEl.innerHTML = "";
     for (let i = 0; i < 5; i++) {
       const pip = document.createElement("span");

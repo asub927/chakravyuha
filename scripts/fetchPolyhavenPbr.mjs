@@ -14,18 +14,18 @@ const outRoot = path.join(root, "public", "textures");
 const SETS = [
   {
     id: "arena-floor",
-    slug: "sandstone_cracks",
-    credit: "Sandstone Cracks (Poly Haven, CC0) — isotropic warm Kurukshetra sandstone",
+    slug: "slate_floor_02",
+    credit: "Slate Floor 02 (Poly Haven, CC0) — dark temple basalt / soapstone flagstones",
   },
   {
     id: "ring-wall",
-    slug: "medieval_blocks_02",
-    credit: "Medieval Blocks 02 (Poly Haven, CC0)",
+    slug: "sandstone_blocks_04",
+    credit: "Sandstone Blocks 04 (Poly Haven, CC0) — warm weathered carved fortress masonry",
   },
   {
     id: "brass-trim",
-    slug: "rusty_painted_metal",
-    credit: "Rusty Painted Metal (Poly Haven, CC0) — warm-tinted as tarnished brass trim",
+    slug: "metal_plate_02",
+    credit: "Metal Plate 02 (Poly Haven, CC0) — warm-tinted as tarnished brass trim",
   },
 ];
 
@@ -140,6 +140,6 @@ for (const set of SETS) {
 const creditsPath = path.join(root, "CREDITS.md");
 writeFileSync(
   creditsPath,
-  `# Asset credits\n\n## Round 7 PBR textures (Poly Haven, CC0)\n\n${credits.join("\n")}\n\n[Poly Haven](https://polyhaven.com) assets are CC0.\n`,
+  `# Asset credits\n\n## Round 8 PBR textures (Poly Haven, CC0)\n\n${credits.join("\n")}\n\n[Poly Haven](https://polyhaven.com) assets are CC0.\n`,
 );
 console.log("Wrote CREDITS.md");
