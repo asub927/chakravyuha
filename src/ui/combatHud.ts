@@ -36,6 +36,7 @@ export class CombatHud {
   private readonly flowEl: HTMLElement;
   private readonly minimap: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly centerDock: HTMLElement;
   private readonly story: HTMLElement;
   private readonly bossBar: HTMLElement;
   private readonly banner: HTMLElement;
@@ -103,15 +104,21 @@ export class CombatHud {
 
     this.root.append(this.muteBtn, this.helpBtn, this.controlsHint);
 
-    this.story = document.createElement("div");
-    this.story.className = "story-caption";
-    this.story.dataset.testid = "story-caption";
-    this.story.hidden = true;
+    this.centerDock = document.createElement("div");
+    this.centerDock.className = "hud-center-dock";
+    this.centerDock.dataset.testid = "hud-center-dock";
 
     this.bossBar = document.createElement("div");
     this.bossBar.className = "boss-bar";
     this.bossBar.dataset.testid = "boss-bar";
     this.bossBar.hidden = true;
+
+    this.story = document.createElement("div");
+    this.story.className = "story-caption";
+    this.story.dataset.testid = "story-caption";
+    this.story.hidden = true;
+
+    this.centerDock.append(this.bossBar, this.story);
 
     this.banner = document.createElement("div");
     this.banner.className = "banner";
@@ -128,8 +135,7 @@ export class CombatHud {
       this.flowEl,
       this.minimap,
       this.root,
-      this.story,
-      this.bossBar,
+      this.centerDock,
       this.banner,
     );
   }
@@ -278,7 +284,7 @@ export class CombatHud {
     ctx.beginPath();
     ctx.arc(px, pz, 4, 0, Math.PI * 2);
     ctx.fill();
-    const boss = state.enemies.find((e) => e.alive && e.boss);
+    const boss = pickBossForHud(state);
     if (boss) {
       const bx = cx + boss.pos.x * scale;
       const bz = cy - boss.pos.z * scale;

@@ -16,11 +16,15 @@ import type { CombatState, RingId } from "../combat/types";
 import { annularSectorGeometry } from "./geometry";
 import {
   applyStandeeIdle,
-  applyStandeeTexture,
   billboardStandee,
   createStandee,
   type StandeeRig,
 } from "./characters";
+import {
+  createAbhimanyuRig,
+  updateAbhimanyuRig,
+  type AbhimanyuRig,
+} from "../game/characters/abhimanyuRig";
 import type { CombatArt } from "./combatArt";
 import { applyStandeeGuard } from "../vfx/standeeGuard";
 import { createSanctumBeamMaterial } from "../vfx/sanctumBeam";
@@ -36,6 +40,9 @@ import {
   applyWorldPlanarUvs,
   cloneArenaMaterial,
   loadArenaPbrLibrary,
+  SOAPSTONE_FLOOR_ENV_INTENSITY,
+  SOAPSTONE_FLOOR_ROUGHNESS,
+  SOAPSTONE_FLOOR_TINT,
   type ArenaPbrLibrary,
 } from "../render/pbrMaterials";
 import { PBR_FLOOR_TILE_METERS } from "../render/pbrUv";
@@ -67,7 +74,9 @@ export class ArenaView {
     3: new THREE.Group(),
   };
   private readonly telegraphGroup = new THREE.Group();
-  private readonly playerRig: StandeeRig;
+  private readonly playerRig: AbhimanyuRig;
+  private playerPrevDrawing = false;
+  private playerPrevPos = { x: 0, z: 0 };
   private readonly enemyRigs = new Map<number, StandeeRig>();
   private readonly arrowMeshes = new Map<number, THREE.Mesh>();
   private readonly sparks: { mesh: THREE.Mesh; life: number }[] = [];
@@ -102,14 +111,8 @@ export class ArenaView {
     renderer: THREE.WebGLRenderer,
   ) {
     this.buildArena();
-    const hero = createStandee(
-      { file: "abhimanyu.png", scale: 1.15, ring: "double", ringColor: "#f4c24e", name: "Abhimanyu" },
-      null,
-      [0.5, 0.03125],
-    );
-    this.playerRig = hero;
-    this.playerRig.root.scale.setScalar(STANDEE_VISUAL_SCALE);
-    this.root.add(hero.root);
+    this.playerRig = createAbhimanyuRig();
+    this.root.add(this.playerRig.root);
     this.root.add(this.telegraphGroup);
 
     const aimGeo = new THREE.BufferGeometry().setFromPoints([
@@ -161,8 +164,6 @@ export class ArenaView {
 
     this.ready = Promise.all([artPromise, loadArenaPbrLibrary(renderer)]).then(([art, pbr]) => {
       this.art = art;
-      applyStandeeTexture(this.playerRig, art.textures.abhimanyu);
-      applyStandeeGuard(this.playerRig);
       if (pbr) {
         this.pbr = pbr;
         this.applyPbrMaterials(pbr);
@@ -176,9 +177,10 @@ export class ArenaView {
     const dustPlain = new THREE.Mesh(
       dustGeo,
       new THREE.MeshStandardMaterial({
-        color: 0xb89262,
-        roughness: 0.96,
+        color: SOAPSTONE_FLOOR_TINT,
+        roughness: SOAPSTONE_FLOOR_ROUGHNESS,
         metalness: 0.02,
+        envMapIntensity: SOAPSTONE_FLOOR_ENV_INTENSITY,
       }),
     );
     dustPlain.rotation.x = -Math.PI / 2;
@@ -191,7 +193,12 @@ export class ArenaView {
     applyWorldPlanarUvs(floorGeo, PBR_FLOOR_TILE_METERS, "circleXY");
     const floor = new THREE.Mesh(
       floorGeo,
-      new THREE.MeshStandardMaterial({ color: 0xc4a574, roughness: 0.9, metalness: 0.03 }),
+      new THREE.MeshStandardMaterial({
+        color: SOAPSTONE_FLOOR_TINT,
+        roughness: SOAPSTONE_FLOOR_ROUGHNESS,
+        metalness: 0.03,
+        envMapIntensity: SOAPSTONE_FLOOR_ENV_INTENSITY,
+      }),
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -292,7 +299,7 @@ export class ArenaView {
           new THREE.SphereGeometry(0.16, 10, 8),
           new THREE.MeshStandardMaterial({
             color: 0xffe9a8,
-            emissive: 0xf4c24e,
+            emissive: 0xffd296,
             emissiveIntensity: 0.85 * GATE_BEACON_HDR,
             transparent: true,
             opacity: 0.92,
@@ -498,18 +505,28 @@ export class ArenaView {
 
     const p = state.player;
     this.playerRig.root.position.set(p.pos.x, 0, p.pos.z);
-    const drawTex = p.drawing
-      ? (this.art.textures.abhimanyu_draw ?? this.art.textures.abhimanyu)
-      : this.art.textures.abhimanyu;
-    applyStandeeTexture(this.playerRig, drawTex);
-    this.playerRig.figure.scale.x = p.aim.x < 0 ? -1 : 1;
-    if (p.hitIFrames > 0) {
-      this.playerRig.material.opacity = 0.72 + Math.sin(state.time * 28) * 0.12;
-    } else {
-      this.playerRig.material.opacity = 1;
-    }
-    applyStandeeIdle(this.playerRig, state.time, 0);
-    billboardStandee(this.playerRig, camera, 1 / 60);
+    const moveSpeed = Math.hypot(
+      p.pos.x - this.playerPrevPos.x,
+      p.pos.z - this.playerPrevPos.z,
+    ) * 60;
+    this.playerPrevPos = { x: p.pos.x, z: p.pos.z };
+    const shotReleased = this.playerPrevDrawing && !p.drawing;
+    this.playerPrevDrawing = p.drawing;
+    updateAbhimanyuRig(
+      this.playerRig,
+      {
+        time: state.time,
+        aim: p.aim,
+        moveSpeed,
+        drawing: p.drawing,
+        drawTime: p.drawTime,
+        dodgeTime: p.dodgeTime,
+        dodgeDir: p.dodgeDir,
+        hitFlash: p.hitIFrames > 0,
+        shotReleased,
+      },
+      1 / 60,
+    );
 
     this.aimLine.visible = false;
     const perfect = isPerfectWindow(p.drawTime);
@@ -680,7 +697,7 @@ export class ArenaView {
       const mat = seg.mesh.material as THREE.MeshStandardMaterial;
       if (blocks) {
         mat.transparent = true;
-        mat.opacity = 0.2;
+        mat.opacity = 0.24;
         mat.depthWrite = false;
         mat.emissive.setHex(0xc9a45c);
         mat.emissiveIntensity = 0.38;

@@ -29,6 +29,27 @@ import { CombatStory } from "./ui/combatStory";
 import { MobileControls } from "./ui/mobileControls";
 import { STORY_CAPTIONS } from "./ui/story";
 
+declare global {
+  interface Window {
+    __CHAKRA__: Record<string, unknown>;
+  }
+}
+
+const showcaseParam = new URLSearchParams(window.location.search).get("showcase");
+if (showcaseParam === "abhimanyu") {
+  const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
+  const { runAbhimanyuShowcase } = await import("./scene/abhimanyuShowcase");
+  const showcase = runAbhimanyuShowcase(canvas);
+  window.__CHAKRA__ = {
+    pumpScene: (dt?: number) => showcase.pump(dt),
+    showcasePhase: () => showcase.phase,
+    standeeReport: () => ({ ready: true, loaded: ["abhimanyu-3d"] }),
+  };
+} else {
+bootMainGame();
+}
+
+function bootMainGame(): void {
 const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
 const hudRoot = document.querySelector<HTMLElement>("#hud-root")!;
 const feedbackRoot = document.querySelector<HTMLElement>("#feedback-root")!;
@@ -40,13 +61,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x6e5638);
-scene.fog = new THREE.FogExp2(0x9a7d58, 0.011);
+scene.background = new THREE.Color(0x4a5260);
+scene.fog = new THREE.FogExp2(0x5c6674, 0.012);
 
-scene.add(new THREE.HemisphereLight(0xfff4e8, 0x5a4630, 1.35));
-scene.add(new THREE.AmbientLight(0xf3e6d0, 0.42));
+scene.add(new THREE.HemisphereLight(0x3b465c, 0x2a3344, 0.55));
+scene.add(new THREE.AmbientLight(0x3b465c, 0.55));
 
-const key = new THREE.DirectionalLight(0xfff1dc, 0.88);
+const key = new THREE.DirectionalLight(0xffd296, 0.92);
 key.position.set(10, 22, 14);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -369,12 +390,6 @@ window.addEventListener("resize", () => {
   post.setSize(window.innerWidth, window.innerHeight);
 });
 
-declare global {
-  interface Window {
-    __CHAKRA__: Record<string, unknown>;
-  }
-}
-
 window.__CHAKRA__ = {
   getState: () => serializeCombatState(state),
   getRaw: () => state,
@@ -464,3 +479,4 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+}
