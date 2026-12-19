@@ -404,6 +404,15 @@ body,
   .controls-hint {
     display: none !important;
   }
+
+  .boss-bar {
+    top: 114px;
+    bottom: auto;
+  }
+
+  .story-caption {
+    top: 162px;
+  }
 }
 
 .help-toggle {
@@ -580,15 +589,12 @@ body,
   }
 
   .story-caption {
-    top: 102px;
     font-size: 13px;
     padding: 8px 12px;
     max-width: calc(100% - 20px);
   }
 
   .boss-bar {
-    top: 54px;
-    bottom: auto;
     width: min(340px, calc(100% - 20px));
   }
 
