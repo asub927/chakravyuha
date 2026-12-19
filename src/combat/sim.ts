@@ -846,6 +846,57 @@ function claimSanctum(state: CombatState, events: CombatEvent[]): void {
   events.push({ kind: "boss_spawn", boss: "jayadratha" });
 }
 
+const showcaseIdle: FrameInput = {
+  move: { x: 0, z: 0 },
+  aimScreen: { x: 0, z: 0 },
+  aimWorld: { x: 1, z: 0 },
+  fireHeld: false,
+  fireReleased: false,
+  dodgePressed: false,
+  parryPressed: false,
+  astraPressed: false,
+  astraSelect: null,
+};
+
+/** R6 screenshot: Ring 3 perfect-draw ribbons + visible open-gate chevrons. */
+export function showcaseR6Ring3Draw(state: CombatState): void {
+  state.player.pos = { x: 0.5, z: 18.2 };
+  state.player.aim = { x: 0.35, z: -1 };
+  state.player.drawing = true;
+  state.player.drawTime = 0.61;
+  state.rings[3].angleRad = 0.65;
+}
+
+/** R6 screenshot: Karna duel + Raudra-Bana ribbon beam mid-burst. */
+export function showcaseR6KarnaAstra(state: CombatState): CombatEvent[] {
+  if (!state.flags.karnaSpawned) spawnKarna(state);
+  state.flags.ring2Entered = true;
+  state.player.pos = { x: -7, z: 6.2 };
+  state.player.aim = { x: 0.92, z: -0.38 };
+  state.player.focus = FOCUS_MAX;
+  state.player.selectedAstra = 1;
+  state.player.drawing = false;
+  const karna = state.enemies.find((e) => e.kind === "karna");
+  if (karna) {
+    karna.pos = { x: 3.5, z: 3.2 };
+    karna.alive = true;
+    karna.hp = karna.maxHp;
+  }
+  const events = stepSimulation(state, { ...showcaseIdle, astraPressed: true }, FIXED_DT);
+  state.hitstop = 0;
+  return events;
+}
+
+/** R6 screenshot: Escape sanctum beam + Jayadratha boss bar framing. */
+export function showcaseR6EscapeFrame(state: CombatState): CombatEvent[] {
+  const events = showcaseEscapePhase(state);
+  state.player.pos = { x: 0, z: 10.8 };
+  state.player.aim = { x: 0, z: -1 };
+  state.player.sanctumAltarUnlocked = true;
+  state.hitstop = 0;
+  return events;
+}
+
 /** Dev / screenshot helper: enter Escape phase through real sanctum claim logic. */
 export function showcaseEscapePhase(state: CombatState): CombatEvent[] {
   const events: CombatEvent[] = [];

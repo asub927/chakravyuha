@@ -1,4 +1,5 @@
 import type { CombatState } from "../combat";
+import { pickBossForHud } from "./bossHud";
 import { FOCUS_MAX, GATE_ARC, OUTER_RIM_RADIUS, RING_RADIUS, SANCTUM_RADIUS } from "../combat/constants";
 import { compassDirection } from "../combat/compass";
 import { objectiveText } from "../combat/objective";
@@ -161,7 +162,7 @@ export class CombatHud {
 
     this.drawMinimap(state);
 
-    const boss = state.enemies.find((e) => e.alive && e.boss && state.outcome === "playing");
+    const boss = pickBossForHud(state);
     if (boss) {
       this.bossBar.hidden = false;
       const pct = boss.hp / boss.maxHp;
@@ -238,7 +239,7 @@ export class CombatHud {
       ctx.restore();
     }
     if (state.exitBeacon) {
-      ctx.fillStyle = "#7ad4ff";
+      ctx.fillStyle = "#f4c24e";
       ctx.beginPath();
       ctx.arc(cx, cy + OUTER_RIM_RADIUS * scale, 5, 0, Math.PI * 2);
       ctx.fill();

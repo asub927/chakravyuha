@@ -6,6 +6,9 @@ import {
   resetInputBuffers,
   serializeCombatState,
   showcaseEscapePhase,
+  showcaseR6EscapeFrame,
+  showcaseR6KarnaAstra,
+  showcaseR6Ring3Draw,
   stepSimulation,
   HITSTOP_PERFECT,
   HITSTOP_CHARGED,
@@ -18,7 +21,8 @@ import { SoundEngine } from "./audio/soundEngine";
 import { loadCombatArt } from "./scene/combatArt";
 import { ArenaView } from "./scene/arenaView";
 import { CombatCamera } from "./scene/combatCamera";
-import { DustPuffs } from "./scene/particles";
+import { CombatVfx } from "./vfx/combatVfx";
+import { PostPipeline } from "./vfx/postPipeline";
 import { FeedbackOverlay } from "./ui/feedback";
 import { CombatHud } from "./ui/combatHud";
 import { CombatStory } from "./ui/combatStory";
@@ -59,9 +63,9 @@ scene.add(key);
 const artPromise = loadCombatArt();
 const arena = new ArenaView(artPromise);
 scene.add(arena.root);
-const dust = new DustPuffs();
-scene.add(dust.group);
 const combatCam = new CombatCamera(window.innerWidth / window.innerHeight);
+const vfx = new CombatVfx(scene, combatCam.sineShake);
+const post = new PostPipeline(renderer, window.innerWidth, window.innerHeight);
 const sound = new SoundEngine();
 const story = new CombatStory();
 
@@ -230,8 +234,6 @@ function handleEvents(events: ReturnType<typeof stepSimulation>): void {
         if (ev.killed) sound.play("breach_impact");
         break;
       case "wall_slam": {
-        const wp = state.enemies.find((e) => e.id === ev.enemyId)?.pos ?? state.player.pos;
-        dust.burst(new THREE.Vector3(wp.x, 0.4, wp.z), 14);
         sound.play("breach_impact");
         break;
       }
@@ -259,6 +261,7 @@ function handleEvents(events: ReturnType<typeof stepSimulation>): void {
         break;
     }
   }
+  vfx.onEvents(events, state, combatCam.camera);
 }
 
 function restart(): void {
@@ -283,12 +286,21 @@ function unlockAudio(): void {
   sound.unlock();
 }
 
+function pumpScene(dt = 1 / 60): void {
+  combatCam.update(dt, state.player.pos, state.player.aim);
+  arena.sync(state, combatCam.camera);
+  arena.update(dt, combatCam.camera);
+  vfx.update(dt, state, combatCam.camera);
+  post.render(scene, combatCam.camera, dt);
+}
+
 function runFrames(count: number, input: FrameInput): void {
   for (let i = 0; i < count; i++) {
     const events = stepSimulation(state, input, 1 / 60);
     handleEvents(events);
   }
   arena.sync(state, combatCam.camera);
+  vfx.update(1 / 60, state, combatCam.camera);
   hud.render(state);
 }
 
@@ -342,6 +354,7 @@ canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
 window.addEventListener("resize", () => {
   combatCam.resize(window.innerWidth / window.innerHeight);
   renderer.setSize(window.innerWidth, window.innerHeight);
+  post.setSize(window.innerWidth, window.innerHeight);
 });
 
 declare global {
@@ -355,11 +368,31 @@ window.__CHAKRA__ = {
   getRaw: () => state,
   restart: () => restart(),
   runFrames,
+  pumpScene,
+  showcaseR6Ring3Draw: () => {
+    showcaseR6Ring3Draw(state);
+    handleEvents([]);
+    pumpScene();
+    hud.render(state);
+  },
+  showcaseR6KarnaAstra: () => {
+    const events = showcaseR6KarnaAstra(state);
+    handleEvents(events);
+    pumpScene();
+    hud.render(state);
+  },
+  showcaseR6Escape: () => {
+    const events = showcaseR6EscapeFrame(state);
+    handleEvents(events);
+    pumpScene();
+    hud.render(state);
+  },
   showcaseEscape: () => {
     const events = showcaseEscapePhase(state);
     handleEvents(events);
     hud.showStory(STORY_CAPTIONS[4]);
     arena.sync(state, combatCam.camera);
+    vfx.update(1 / 60, state, combatCam.camera);
     hud.render(state);
   },
   standeeReport: () => arena.standeeReport(),
@@ -407,9 +440,9 @@ function frame(now: number): void {
   combatCam.update(rawDt, state.player.pos, state.player.aim);
   arena.sync(state, combatCam.camera);
   arena.update(rawDt, combatCam.camera);
-  dust.update(rawDt);
+  vfx.update(rawDt, state, combatCam.camera);
   hud.render(state);
-  renderer.render(scene, combatCam.camera);
+  post.render(scene, combatCam.camera, rawDt);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
