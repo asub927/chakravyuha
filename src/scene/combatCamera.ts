@@ -1,11 +1,14 @@
 import * as THREE from "three";
 import type { Vec2 } from "../combat/types";
+import { DecayingSineCameraShake } from "../vfx/cameraShake";
 
 export class CombatCamera {
   readonly camera: THREE.PerspectiveCamera;
+  readonly sineShake = new DecayingSineCameraShake();
   private shake = 0;
   private shakeDir = new THREE.Vector3();
   private readonly lookTarget = new THREE.Vector3();
+  private readonly resolvedPosition = new THREE.Vector3();
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(46, aspect, 0.1, 160);
@@ -50,6 +53,8 @@ export class CombatCamera {
       target.addScaledVector(this.shakeDir, this.shake * 0.4);
     }
     this.camera.position.lerp(target, 1 - Math.exp(-dt * 4.5));
+    this.resolvedPosition.copy(this.camera.position);
+    this.sineShake.update(dt, this.camera, this.resolvedPosition);
     this.camera.lookAt(this.lookTarget);
   }
 }

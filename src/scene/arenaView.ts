@@ -22,6 +22,16 @@ import {
   type StandeeRig,
 } from "./characters";
 import type { CombatArt } from "./combatArt";
+import { applyStandeeGuard } from "../vfx/standeeGuard";
+import { createSanctumBeamMaterial } from "../vfx/sanctumBeam";
+import {
+  CRACKED_GATE_HDR,
+  GATE_BEACON_HDR,
+  GATE_BEACON_PULSE_MAX,
+  GATE_BEACON_PULSE_MIN,
+} from "../vfx/constants";
+import { pulseEnvelope } from "../vfx/math";
+import { ringPassableAt } from "../combat/arena";
 
 const WALL_HEIGHT = 2.1;
 const STANDEE_VISUAL_SCALE = 1.35;
@@ -59,7 +69,9 @@ export class ArenaView {
   private readonly perfectLines = new THREE.Group();
   private readonly compassLotus!: THREE.Mesh;
   private readonly sanctumBeam!: THREE.Mesh;
+  private readonly sanctumBeamMat: THREE.ShaderMaterial;
   private readonly openGateFx = new THREE.Group();
+  private readonly gateChevrons = new THREE.Group();
   private art: CombatArt | null = null;
 
   constructor(artPromise: Promise<CombatArt>) {
@@ -80,7 +92,7 @@ export class ArenaView {
     ]);
     this.aimLine = new THREE.Line(
       aimGeo,
-      new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.92 }),
+      new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0 }),
     );
     this.root.add(this.aimLine);
 
@@ -112,23 +124,19 @@ export class ArenaView {
     this.compassLotus.rotation.x = -Math.PI / 2;
     this.root.add(this.compassLotus);
 
+    this.sanctumBeamMat = createSanctumBeamMaterial();
     this.sanctumBeam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.35, 1.2, 14, 16, 1, true),
-      new THREE.MeshStandardMaterial({
-        color: 0xffe9a0,
-        emissive: 0xffc040,
-        emissiveIntensity: 0.85,
-        transparent: true,
-        opacity: 0.35,
-        side: THREE.DoubleSide,
-      }),
+      this.sanctumBeamMat,
     );
     this.sanctumBeam.position.y = 7;
     this.root.add(this.sanctumBeam);
+    this.root.add(this.gateChevrons);
 
     this.ready = artPromise.then((art) => {
       this.art = art;
       applyStandeeTexture(this.playerRig, art.textures.abhimanyu);
+      applyStandeeGuard(this.playerRig, "abhimanyu");
     });
   }
 
@@ -182,9 +190,9 @@ export class ArenaView {
       const brazier = new THREE.Mesh(
         new THREE.CylinderGeometry(0.25, 0.35, 0.9, 8),
         new THREE.MeshStandardMaterial({
-          color: 0x3dcc6e,
-          emissive: 0xffc040,
-          emissiveIntensity: 1.1,
+          color: 0x4a9c62,
+          emissive: 0xf4c24e,
+          emissiveIntensity: 0.75 * GATE_BEACON_HDR,
         }),
       );
       const cx = Math.cos(ga) * r;
@@ -192,7 +200,27 @@ export class ArenaView {
       brazier.position.set(cx, 0.45, cz);
       brazier.userData.ring = id;
       brazier.userData.localAngle = ga;
+      brazier.userData.kind = "beacon";
       this.openGateFx.add(brazier);
+
+      for (let step = 0; step < 4; step++) {
+        const chevron = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.1, 0.55),
+          new THREE.MeshBasicMaterial({
+            color: 0x3dcc6e,
+            transparent: true,
+            opacity: 0.92,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        chevron.rotation.x = -Math.PI / 2;
+        chevron.rotation.z = Math.PI;
+        chevron.userData.ring = id;
+        chevron.userData.localAngle = ga;
+        chevron.userData.inward = step * 0.85 + 0.6;
+        this.gateChevrons.add(chevron);
+      }
     }
   }
 
@@ -323,7 +351,10 @@ export class ArenaView {
       const pulse = state.rings[id].crackedDestroyed ? 0 : 0.45 + Math.sin(state.time * 5) * 0.25;
       for (const c of this.crackedGroups[id].children) {
         const mat = (c as THREE.Mesh).material as THREE.MeshStandardMaterial;
-        mat.emissiveIntensity = state.rings[id].crackedDestroyed ? 0.1 : pulse;
+        const crackedPulse = 0.35 + Math.sin(state.time * 4.5) * 0.2;
+        mat.emissiveIntensity = state.rings[id].crackedDestroyed
+          ? 0.1
+          : pulse * CRACKED_GATE_HDR * crackedPulse;
       }
     }
 
@@ -333,6 +364,7 @@ export class ArenaView {
       ? (this.art.textures.abhimanyu_draw ?? this.art.textures.abhimanyu)
       : this.art.textures.abhimanyu;
     applyStandeeTexture(this.playerRig, drawTex);
+    applyStandeeGuard(this.playerRig, p.drawing ? "abhimanyu_draw" : "abhimanyu");
     this.playerRig.figure.scale.x = p.aim.x < 0 ? -1 : 1;
     if (p.hitIFrames > 0) {
       this.playerRig.material.opacity = 0.72 + Math.sin(state.time * 28) * 0.12;
@@ -342,13 +374,7 @@ export class ArenaView {
     applyStandeeIdle(this.playerRig, state.time, 0);
     billboardStandee(this.playerRig, camera, 1 / 60);
 
-    const aimLen = 10;
-    const pts = [
-      new THREE.Vector3(p.pos.x, 0.12, p.pos.z),
-      new THREE.Vector3(p.pos.x + p.aim.x * aimLen, 0.12, p.pos.z + p.aim.z * aimLen),
-    ];
-    this.aimLine.geometry.setFromPoints(pts);
-    this.aimLine.visible = p.drawing;
+    this.aimLine.visible = false;
     this.chargeArc.position.set(p.pos.x, 0.08, p.pos.z);
     this.chargeArc.visible = p.drawing;
     const chargeT = Math.min(1, p.drawTime / PERFECT_SHOT_MAX);
@@ -359,27 +385,6 @@ export class ArenaView {
     (this.chargeArc.material as THREE.MeshBasicMaterial).opacity = perfect ? 1 : 0.58;
 
     this.perfectLines.clear();
-    if (p.drawing) {
-      const cone = (24 * Math.PI) / 180;
-      const narrow = perfect ? 0.02 : cone * (1 - chargeT * 0.6);
-      const len = perfect ? 16 : 8;
-      for (const side of [-1, 1]) {
-        const ang = Math.atan2(p.aim.z, p.aim.x) + side * narrow;
-        const pts = [
-          new THREE.Vector3(p.pos.x, 0.1, p.pos.z),
-          new THREE.Vector3(p.pos.x + Math.cos(ang) * len, 0.1, p.pos.z + Math.sin(ang) * len),
-        ];
-        const line = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints(pts),
-          new THREE.LineBasicMaterial({
-            color: perfect ? 0xffe566 : 0xd4b060,
-            transparent: true,
-            opacity: perfect ? 0.95 : 0.45,
-          }),
-        );
-        this.perfectLines.add(line);
-      }
-    }
 
     const compDir = compassDirection(state);
     const orbit = 1.6;
@@ -389,18 +394,51 @@ export class ArenaView {
     this.compassLotus.rotation.z = state.time * 2;
 
     this.sanctumBeam.visible = state.player.sanctumAltarUnlocked || state.sanctumClaimed;
-    this.sanctumBeam.material = this.sanctumBeam.material as THREE.MeshStandardMaterial;
-    (this.sanctumBeam.material as THREE.MeshStandardMaterial).emissiveIntensity =
-      0.65 + Math.sin(state.time * 2.5) * 0.25;
+    this.sanctumBeamMat.uniforms.uTime!.value = state.time;
+    this.sanctumBeamMat.uniforms.uIntensity!.value =
+      0.85 + Math.sin(state.time * 2.5) * 0.22;
+
+    const beaconPulse =
+      GATE_BEACON_PULSE_MIN +
+      (GATE_BEACON_PULSE_MAX - GATE_BEACON_PULSE_MIN) * pulseEnvelope(state.time, 2.1);
 
     for (const child of this.openGateFx.children) {
       const ring = child.userData.ring as RingId;
       const local = child.userData.localAngle as number;
       const world = state.rings[ring].angleRad + local;
       const r = RING_RADIUS[ring];
+      const open = ringPassableAt(
+        ring,
+        local,
+        state.rings[ring].angleRad,
+        state.rings[ring].crackedDestroyed,
+      );
+      child.visible = open;
       child.position.set(Math.cos(world) * r, 0.45, -Math.sin(world) * r);
       const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = 0.85 + Math.sin(state.time * 4 + local) * 0.35;
+      mat.emissiveIntensity = GATE_BEACON_HDR * beaconPulse;
+    }
+
+    for (const child of this.gateChevrons.children) {
+      const ring = child.userData.ring as RingId;
+      const local = child.userData.localAngle as number;
+      const inward = child.userData.inward as number;
+      const world = state.rings[ring].angleRad + local;
+      const r = RING_RADIUS[ring];
+      const open = ringPassableAt(
+        ring,
+        local,
+        state.rings[ring].angleRad,
+        state.rings[ring].crackedDestroyed,
+      );
+      child.visible = open;
+      const cx = Math.cos(world) * (r - inward);
+      const cz = -Math.sin(world) * (r - inward);
+      child.position.set(cx, 0.09, cz);
+      child.rotation.y = world + Math.PI / 2;
+      const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
+      mat.color.setHex(0x5ce68a);
+      mat.opacity = open ? 0.75 + beaconPulse * 0.25 : 0;
     }
 
     const seen = new Set<number>();
@@ -413,13 +451,15 @@ export class ArenaView {
         const tex = this.art.textures[e.characterId];
         rig = createStandee(char, tex, this.art.manifest.anchor);
         rig.root.scale.setScalar(STANDEE_VISUAL_SCALE);
+        applyStandeeGuard(rig, e.characterId);
         this.enemyRigs.set(e.id, rig);
         this.root.add(rig.root);
       }
       rig.root.position.set(e.pos.x, 0, e.pos.z);
       applyStandeeIdle(rig, state.time, e.id);
       billboardStandee(rig, camera, 1 / 60);
-      rig.material.color.set(e.telegraph > 0 ? 0xffaaaa : 0xffffff);
+      rig.material.color.set(e.telegraph > 0 ? 0xd8a0a0 : 0xffffff);
+      applyStandeeGuard(rig, e.characterId);
     }
     for (const [id, rig] of this.enemyRigs) {
       if (!seen.has(id)) {
