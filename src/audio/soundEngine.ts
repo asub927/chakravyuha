@@ -14,6 +14,14 @@ export const CUE_IDS = [
   "defeat_stinger",
   "ui_hover",
   "ambient_kurukshetra",
+  "bow_draw",
+  "bow_charge_ready",
+  "arrow_loose",
+  "piercing_astra_release",
+  "arrow_hit_flesh",
+  "arrow_hit_shield",
+  "dodge_whoosh",
+  "enemy_volley_tell",
 ] as const;
 
 export type CueId = (typeof CUE_IDS)[number];
@@ -96,6 +104,8 @@ export class SoundEngine {
   private duckUntil = 0;
   private pendingStory = false;
   private readonly played: CueId[] = [];
+  private bowDrawSource: AudioBufferSourceNode | null = null;
+  private bowDrawGain: GainNode | null = null;
 
   async load(): Promise<void> {
     this.unlock();
@@ -144,6 +154,51 @@ export class SoundEngine {
   toggleMute(): boolean {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  startBowDraw(): void {
+    if (!this.unlocked) return;
+    void (async () => {
+      if (this.loading) await this.loading;
+      if (this.bowDrawSource || !this.context || !this.master) return;
+      const buffer = this.buffers.get("bow_draw");
+      const spec = this.manifest?.cues.bow_draw;
+      if (!buffer || !spec) return;
+      const source = this.context.createBufferSource();
+      const gain = this.context.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      gain.gain.value = spec.volume;
+      source.connect(gain);
+      gain.connect(this.master);
+      try {
+        source.start();
+        this.bowDrawSource = source;
+        this.bowDrawGain = gain;
+      } catch {
+        this.bowDrawSource = null;
+        this.bowDrawGain = null;
+      }
+    })();
+  }
+
+  stopBowDraw(): void {
+    if (!this.context || !this.bowDrawSource) return;
+    const fadeSec = 0.04;
+    const now = this.context.currentTime;
+    if (this.bowDrawGain) {
+      this.bowDrawGain.gain.setTargetAtTime(0, now, fadeSec * 0.25);
+    }
+    const src = this.bowDrawSource;
+    window.setTimeout(() => {
+      try {
+        src.stop();
+      } catch {
+        /* already stopped */
+      }
+    }, fadeSec * 1000);
+    this.bowDrawSource = null;
+    this.bowDrawGain = null;
   }
 
   play(cue: CueId): void {

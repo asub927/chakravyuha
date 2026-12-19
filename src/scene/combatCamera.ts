@@ -5,11 +5,11 @@ export class CombatCamera {
   readonly camera: THREE.PerspectiveCamera;
   private shake = 0;
   private shakeDir = new THREE.Vector3();
-  private lookAhead = new THREE.Vector3();
+  private readonly lookTarget = new THREE.Vector3();
 
   constructor(aspect: number) {
-    this.camera = new THREE.PerspectiveCamera(48, aspect, 0.1, 120);
-    this.camera.position.set(0, 22, 18);
+    this.camera = new THREE.PerspectiveCamera(46, aspect, 0.1, 160);
+    this.camera.position.set(0, 18, 38);
   }
 
   resize(aspect: number): void {
@@ -29,29 +29,27 @@ export class CombatCamera {
       this.hitstopPause -= dt;
       return;
     }
-    this.lookAhead.set(aim.x * 2.2, 0, aim.z * 2.2);
-    const tx = player.x + this.lookAhead.x;
-    const tz = player.z + this.lookAhead.z;
-    const pitch = 0.95;
-    const dist = 19;
-    const target = new THREE.Vector3(
-      tx + Math.sin(pitch) * dist * 0.15,
-      Math.sin(pitch) * dist,
-      tz + Math.cos(pitch) * dist,
+    const aimLen = Math.hypot(aim.x, aim.z) || 1;
+    const ax = aim.x / aimLen;
+    const az = aim.z / aimLen;
+    const centerBlend = 0.42;
+    this.lookTarget.set(
+      player.x * (1 - centerBlend) + ax * 2.5,
+      1.05,
+      player.z * (1 - centerBlend) + az * 2.5,
     );
-    const look = new THREE.Vector3(tx, 0.9, tz);
+    const height = 17.5;
+    const behind = 13;
+    const target = new THREE.Vector3(
+      player.x - ax * 2.2,
+      height,
+      player.z + behind,
+    );
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt * 3.5);
       target.addScaledVector(this.shakeDir, this.shake * 0.4);
     }
-    this.camera.position.lerp(target, 1 - Math.exp(-dt * 5));
-    const curLook = new THREE.Vector3();
-    this.camera.getWorldDirection(curLook);
-    const blended = look.clone().lerp(
-      this.camera.position.clone().add(curLook),
-      0.12,
-    );
-    this.camera.lookAt(look);
-    void blended;
+    this.camera.position.lerp(target, 1 - Math.exp(-dt * 4.5));
+    this.camera.lookAt(this.lookTarget);
   }
 }

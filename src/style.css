@@ -227,9 +227,7 @@ body,
 }
 
 .combat-hud {
-  top: 12px;
-  left: 12px;
-  right: auto;
+  pointer-events: none;
   background: transparent;
   border: none;
   padding: 0;
@@ -237,12 +235,17 @@ body,
 }
 
 .hp-pips {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 12;
   display: flex;
   gap: 6px;
   padding: 8px 10px;
-  background: rgba(16, 18, 22, 0.82);
+  background: rgba(16, 18, 22, 0.88);
   border: 1px solid #3a414c;
   width: fit-content;
+  pointer-events: none;
 }
 
 .hp-pip {
@@ -259,18 +262,21 @@ body,
 }
 
 .ring-minimap {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 12;
   border: 1px solid #3a414c;
-  background: rgba(16, 18, 22, 0.82);
+  background: rgba(16, 18, 22, 0.88);
   pointer-events: none;
 }
 
-.combat-hud .mute-toggle {
+.mute-toggle {
   position: fixed;
   bottom: 12px;
   right: 12px;
+  z-index: 12;
+  pointer-events: auto;
 }
 
 .boss-bar {

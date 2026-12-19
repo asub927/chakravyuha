@@ -36,14 +36,15 @@ function enemy(
   };
 }
 
+/** South outer rim (+Z), facing inward toward sanctum (−Z). */
 export function createInitialCombatState(): CombatState {
-  const start: Vec2 = { x: 0, z: -29 };
+  const start: Vec2 = { x: 0, z: 29 };
   let nextId = 1;
   const enemies: EnemyState[] = [
-    enemy(nextId++, "spearman", "kaurava_soldier", { x: -4, z: -24 }, 2),
-    enemy(nextId++, "spearman", "kaurava_soldier", { x: 5, z: -22 }, 2),
-    enemy(nextId++, "spearman", "kaurava_soldier", { x: -2, z: -20 }, 2),
-    enemy(nextId++, "archer", "kaurava_soldier", { x: 8, z: -25 }, 2),
+    enemy(nextId++, "spearman", "kaurava_soldier", { x: -5, z: 22 }, 2),
+    enemy(nextId++, "spearman", "kaurava_soldier", { x: 4, z: 21 }, 2),
+    enemy(nextId++, "spearman", "kaurava_soldier", { x: -1, z: 19 }, 2),
+    enemy(nextId++, "archer", "kaurava_soldier", { x: 7, z: 23 }, 2),
   ];
   return {
     time: 0,
@@ -54,7 +55,7 @@ export function createInitialCombatState(): CombatState {
       hp: PLAYER_MAX_HP,
       drawing: false,
       drawTime: 0,
-      aim: { x: 1, z: 0 },
+      aim: { x: 0, z: -1 },
       dodgeTime: 0,
       dodgeCooldown: 0,
       dodgeDir: { x: 0, z: -1 },
@@ -85,7 +86,7 @@ export function spawnKarna(state: CombatState): void {
   state.flags.karnaSpawned = true;
   const id = state.nextEnemyId++;
   state.enemies.push(
-    enemy(id, "karna", "karna", { x: RING_RADIUS[2], z: 2 }, 8, true),
+    enemy(id, "karna", "karna", { x: -RING_RADIUS[2], z: 4 }, 8, true),
   );
 }
 
@@ -94,10 +95,10 @@ export function spawnDrona(state: CombatState): void {
   state.flags.dronaSpawned = true;
   const id = state.nextEnemyId++;
   state.enemies.push(
-    enemy(id, "drona", "dronacharya", { x: 2, z: 3 }, 10, true),
+    enemy(id, "drona", "dronacharya", { x: 2, z: -3 }, 10, true),
   );
   state.enemies.push(
-    enemy(state.nextEnemyId++, "shieldbearer", "kaurava_soldier", { x: -3, z: 5 }, 3),
+    enemy(state.nextEnemyId++, "shieldbearer", "kaurava_soldier", { x: -3, z: -2 }, 3),
   );
 }
 
@@ -106,12 +107,12 @@ export function spawnJayadratha(state: CombatState): void {
   state.flags.jayadrathaSpawned = true;
   const id = state.nextEnemyId++;
   state.enemies.push(
-    enemy(id, "jayadratha", "jayadratha", { x: 6, z: -29.5 }, 8, true),
+    enemy(id, "jayadratha", "jayadratha", { x: 2, z: 29.5 }, 8, true),
   );
   state.enemies.push(
-    enemy(state.nextEnemyId++, "spearman", "kaurava_soldier", { x: 3, z: -28 }, 2),
+    enemy(state.nextEnemyId++, "spearman", "kaurava_soldier", { x: -4, z: 28 }, 2),
   );
   state.enemies.push(
-    enemy(state.nextEnemyId++, "spearman", "kaurava_soldier", { x: -3, z: -28 }, 2),
+    enemy(state.nextEnemyId++, "spearman", "kaurava_soldier", { x: 5, z: 28 }, 2),
   );
 }

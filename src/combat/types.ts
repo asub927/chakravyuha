@@ -111,6 +111,7 @@ export type CombatEvent =
   | { kind: "gate_shatter"; ring: RingId }
   | { kind: "player_hit"; damage: number }
   | { kind: "near_miss" }
+  | { kind: "enemy_telegraph"; enemyId: number }
   | { kind: "sanctum_claim" }
   | { kind: "boss_spawn"; boss: EnemyKind }
   | { kind: "win" }

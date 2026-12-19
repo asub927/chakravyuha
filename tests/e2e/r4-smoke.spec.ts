@@ -36,6 +36,14 @@ const mp3Assets = [
   "story_beat.mp3",
   "ui_hover.mp3",
   "victory_stinger.mp3",
+  "bow_draw.mp3",
+  "bow_charge_ready.mp3",
+  "arrow_loose.mp3",
+  "piercing_astra_release.mp3",
+  "arrow_hit_flesh.mp3",
+  "arrow_hit_shield.mp3",
+  "dodge_whoosh.mp3",
+  "enemy_volley_tell.mp3",
 ];
 
 let server: ReturnType<typeof spawn> | null = null;

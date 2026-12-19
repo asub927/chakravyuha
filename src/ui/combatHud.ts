@@ -22,19 +22,28 @@ export class CombatHud {
 
   constructor(host: HTMLElement, handlers: CombatHudHandlers) {
     host.innerHTML = "";
+
+    this.hpEl = document.createElement("div");
+    this.hpEl.className = "hp-pips";
+    this.hpEl.dataset.testid = "hp-pips";
+
+    this.minimap = document.createElement("canvas");
+    this.minimap.className = "ring-minimap";
+    this.minimap.dataset.testid = "ring-minimap";
+    this.minimap.width = 168;
+    this.minimap.height = 168;
+    this.ctx = this.minimap.getContext("2d")!;
+
     this.root = document.createElement("div");
     this.root.className = "hud combat-hud";
     this.root.dataset.testid = "hud";
-    this.root.innerHTML = `
-      <div class="hp-pips" data-testid="hp-pips"></div>
-      <canvas class="ring-minimap" data-testid="ring-minimap" width="160" height="160"></canvas>
-      <button class="mute-toggle" data-testid="mute-toggle" type="button">Mute (M)</button>
-    `;
-    this.hpEl = this.root.querySelector("[data-testid=hp-pips]")!;
-    this.minimap = this.root.querySelector("[data-testid=ring-minimap]") as HTMLCanvasElement;
-    this.ctx = this.minimap.getContext("2d")!;
-    this.muteBtn = this.root.querySelector("[data-testid=mute-toggle]") as HTMLButtonElement;
+    this.muteBtn = document.createElement("button");
+    this.muteBtn.type = "button";
+    this.muteBtn.className = "mute-toggle";
+    this.muteBtn.dataset.testid = "mute-toggle";
+    this.muteBtn.textContent = "Mute (M)";
     this.muteBtn.addEventListener("click", handlers.onMute);
+    this.root.append(this.muteBtn);
 
     this.story = document.createElement("div");
     this.story.className = "story-caption";
@@ -53,7 +62,7 @@ export class CombatHud {
     this.banner.innerHTML = `<div>Press R to play again</div><button type="button" data-testid="restart">Restart</button>`;
     this.banner.querySelector("[data-testid=restart]")!.addEventListener("click", handlers.onRestart);
 
-    host.append(this.root, this.story, this.bossBar, this.banner);
+    host.append(this.hpEl, this.minimap, this.root, this.story, this.bossBar, this.banner);
   }
 
   setMuted(muted: boolean): void {
@@ -116,7 +125,7 @@ export class CombatHud {
     const cy = h / 2;
     const scale = (w * 0.42) / OUTER_RIM_RADIUS;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "rgba(20,18,14,0.75)";
+    ctx.fillStyle = "rgba(20,18,14,0.82)";
     ctx.fillRect(0, 0, w, h);
     const drawRing = (radius: number, color: string) => {
       ctx.strokeStyle = color;
@@ -131,7 +140,8 @@ export class CombatHud {
       for (const ang of gateWorldAngles(state, id)) {
         const x = cx + Math.cos(ang) * RING_RADIUS[id] * scale;
         const y = cy - Math.sin(ang) * RING_RADIUS[id] * scale;
-        ctx.fillStyle = state.rings[id].crackedDestroyed ? "#ffe08a" : "#8fd68a";
+        const cracked = ang === gateWorldAngles(state, id)[2];
+        ctx.fillStyle = state.rings[id].crackedDestroyed ? "#8fd68a" : cracked ? "#ffb347" : "#8fd68a";
         ctx.beginPath();
         ctx.arc(x, y, GATE_ARC * scale * 4, 0, Math.PI * 2);
         ctx.fill();
@@ -157,7 +167,7 @@ export class CombatHud {
     if (state.exitBeacon) {
       ctx.fillStyle = "#7ad4ff";
       ctx.beginPath();
-      ctx.arc(cx, cy - OUTER_RIM_RADIUS * scale, 5, 0, Math.PI * 2);
+      ctx.arc(cx, cy + OUTER_RIM_RADIUS * scale, 5, 0, Math.PI * 2);
       ctx.fill();
     }
   }

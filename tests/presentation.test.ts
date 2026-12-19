@@ -65,9 +65,17 @@ describe("phase 2 asset manifests", () => {
           pitchJitter: 0,
           loop: true,
         },
+        { id: "bow_draw", file: "bow_draw.mp3", volume: 0.62, pitchJitter: 0.04 },
+        { id: "bow_charge_ready", file: "bow_charge_ready.mp3", volume: 0.68, pitchJitter: 0 },
+        { id: "arrow_loose", file: "arrow_loose.mp3", volume: 0.82, pitchJitter: 0.06 },
+        { id: "piercing_astra_release", file: "piercing_astra_release.mp3", volume: 0.92, pitchJitter: 0.03 },
+        { id: "arrow_hit_flesh", file: "arrow_hit_flesh.mp3", volume: 0.84, pitchJitter: 0.07 },
+        { id: "arrow_hit_shield", file: "arrow_hit_shield.mp3", volume: 0.82, pitchJitter: 0.06 },
+        { id: "dodge_whoosh", file: "dodge_whoosh.mp3", volume: 0.72, pitchJitter: 0.06 },
+        { id: "enemy_volley_tell", file: "enemy_volley_tell.mp3", volume: 0.78, pitchJitter: 0.03 },
       ],
     });
-    expect(Object.keys(manifest.cues)).toHaveLength(13);
+    expect(Object.keys(manifest.cues)).toHaveLength(21);
   });
 
   it("builds relative public asset URLs", () => {

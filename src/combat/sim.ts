@@ -207,12 +207,14 @@ function updateEnemies(state: CombatState, dt: number, events: CombatEvent[]): v
         if (dist < 4.5 && e.attackCooldown <= 0) {
           e.telegraph = TELEGRAPH.spearman;
           e.telegraphKind = "lunge";
+          events.push({ kind: "enemy_telegraph", enemyId: e.id });
         }
         break;
       case "archer":
         if (dist < 12 && e.attackCooldown <= 0) {
           e.telegraph = TELEGRAPH.archer;
           e.telegraphKind = "aim";
+          events.push({ kind: "enemy_telegraph", enemyId: e.id });
         }
         break;
       case "shieldbearer":
@@ -224,12 +226,14 @@ function updateEnemies(state: CombatState, dt: number, events: CombatEvent[]): v
         else if (e.attackCooldown <= 0) {
           e.telegraph = TELEGRAPH.karna;
           e.telegraphKind = "fan";
+          events.push({ kind: "enemy_telegraph", enemyId: e.id });
         }
         break;
       case "drona":
         if (e.attackCooldown <= 0) {
           e.telegraph = TELEGRAPH.drona;
           e.telegraphKind = "lotus";
+          events.push({ kind: "enemy_telegraph", enemyId: e.id });
           state.rings[1].speedMult = 2.2;
         } else if (state.rings[1].speedMult > REVERSAL_SPEED_MULT + 0.1 && e.telegraph <= 0) {
           state.rings[1].speedMult = state.sanctumClaimed ? REVERSAL_SPEED_MULT : 1;
@@ -239,6 +243,7 @@ function updateEnemies(state: CombatState, dt: number, events: CombatEvent[]): v
         if (e.attackCooldown <= 0) {
           e.telegraph = TELEGRAPH.jayadratha;
           e.telegraphKind = "shockwave";
+          events.push({ kind: "enemy_telegraph", enemyId: e.id });
         }
         break;
       default: {
@@ -451,6 +456,17 @@ function claimSanctum(state: CombatState, events: CombatEvent[]): void {
   spawnJayadratha(state);
   events.push({ kind: "sanctum_claim" });
   events.push({ kind: "boss_spawn", boss: "jayadratha" });
+}
+
+/** Dev / screenshot helper: enter Escape phase through real sanctum claim logic. */
+export function showcaseEscapePhase(state: CombatState): CombatEvent[] {
+  const events: CombatEvent[] = [];
+  if (!state.flags.dronaSpawned) spawnDrona(state);
+  const drona = state.enemies.find((e) => e.kind === "drona");
+  if (drona) drona.alive = false;
+  state.player.pos = { x: 0, z: 2 };
+  claimSanctum(state, events);
+  return events;
 }
 
 export function stepSimulation(

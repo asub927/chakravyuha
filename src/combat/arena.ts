@@ -123,7 +123,9 @@ export function inSanctum(pos: Vec2): boolean {
 }
 
 export function pastOuterExit(pos: Vec2): boolean {
-  return polarRadius(pos) >= OUTER_RIM_RADIUS - PLAYER_RADIUS * 0.25 && polarAngle(pos) < 0.35;
+  return (
+    pos.z >= OUTER_RIM_RADIUS - PLAYER_RADIUS * 0.35 && Math.abs(pos.x) <= 10
+  );
 }
 
 export function ringAtPosition(pos: Vec2): RingId | "rim" | "sanctum" {

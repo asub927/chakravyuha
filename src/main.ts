@@ -2,8 +2,10 @@ import * as THREE from "three";
 import "./style.css";
 import {
   createInitialCombatState,
+  PIERCING_MIN,
   resetInputBuffers,
   serializeCombatState,
+  showcaseEscapePhase,
   stepSimulation,
   HITSTOP_SEC,
   type CombatState,
@@ -17,6 +19,7 @@ import { DustPuffs } from "./scene/particles";
 import { FeedbackOverlay } from "./ui/feedback";
 import { CombatHud } from "./ui/combatHud";
 import { CombatStory } from "./ui/combatStory";
+import { STORY_CAPTIONS } from "./ui/story";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
 const hudRoot = document.querySelector<HTMLElement>("#hud-root")!;
@@ -25,16 +28,29 @@ const feedbackRoot = document.querySelector<HTMLElement>("#feedback-root")!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setClearColor(0x14171b, 1);
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xf4f7fb, 0x4a5360, 1.45));
-const key = new THREE.DirectionalLight(0xfff1dc, 0.85);
-key.position.set(8, 16, 6);
+scene.background = new THREE.Color(0x6e5638);
+scene.fog = new THREE.FogExp2(0x9a7d58, 0.011);
+
+scene.add(new THREE.HemisphereLight(0xfff4e8, 0x5a4630, 1.35));
+scene.add(new THREE.AmbientLight(0xf3e6d0, 0.42));
+
+const key = new THREE.DirectionalLight(0xfff1dc, 0.88);
+key.position.set(10, 22, 14);
 key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.bias = -0.0015;
+key.shadow.normalBias = 0.06;
+key.shadow.camera.near = 4;
+key.shadow.camera.far = 55;
+key.shadow.camera.left = -28;
+key.shadow.camera.right = 28;
+key.shadow.camera.top = 28;
+key.shadow.camera.bottom = -28;
 scene.add(key);
-scene.add(new THREE.AmbientLight(0xf3f0e8, 0.55));
 
 const artPromise = loadCombatArt();
 const arena = new ArenaView(artPromise);
@@ -48,8 +64,10 @@ const story = new CombatStory();
 let state: CombatState = createInitialCombatState();
 const keys = new Set<string>();
 let fireHeld = false;
+let wasFireHeld = false;
 let fireReleased = false;
 let dodgePressed = false;
+let chargeReadyPlayed = false;
 const pointer = { x: 0, y: 0 };
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -83,9 +101,7 @@ function updateAim(): void {
     -((pointer.y - rect.top) / rect.height) * 2 + 1,
   );
   raycaster.setFromCamera(ndc, combatCam.camera);
-  const target = new THREE.Vector3();
-  raycaster.ray.intersectPlane(groundPlane, target);
-  aimWorld.copy(target);
+  raycaster.ray.intersectPlane(groundPlane, aimWorld);
 }
 
 function frameInput(): FrameInput {
@@ -108,19 +124,37 @@ function frameInput(): FrameInput {
   return input;
 }
 
+function handleBowAudio(): void {
+  if (fireHeld && !wasFireHeld) {
+    sound.startBowDraw();
+    chargeReadyPlayed = false;
+  }
+  if (!fireHeld && wasFireHeld) {
+    sound.stopBowDraw();
+    chargeReadyPlayed = false;
+  }
+  if (fireHeld && state.player.drawTime >= PIERCING_MIN && !chargeReadyPlayed) {
+    chargeReadyPlayed = true;
+    sound.play("bow_charge_ready");
+  }
+  wasFireHeld = fireHeld;
+}
+
 function handleEvents(events: ReturnType<typeof stepSimulation>): void {
   for (const ev of events) {
     switch (ev.kind) {
       case "player_shot":
-        sound.play("piece_step");
+        sound.stopBowDraw();
+        sound.play(ev.arrowKind === "astra" ? "piercing_astra_release" : "arrow_loose");
         combatCam.punch(state.player.aim, ev.arrowKind === "astra" ? 0.45 : 0.15);
         break;
       case "shield_deflect":
-        sound.play("guard_hit");
+        sound.play("arrow_hit_shield");
         break;
       case "shield_break":
       case "gate_shatter":
         sound.play("breach_impact");
+        sound.play("arrow_hit_shield");
         combatCam.hitstopPause = HITSTOP_SEC;
         combatCam.punch(state.player.aim, 0.5);
         break;
@@ -129,14 +163,18 @@ function handleEvents(events: ReturnType<typeof stepSimulation>): void {
         arena.spawnHitSpark(
           state.enemies.find((e) => e.id === ev.enemyId)?.pos ?? state.player.pos,
         );
-        sound.play("breach_impact");
+        sound.play(ev.piercing ? "arrow_hit_flesh" : "arrow_hit_flesh");
+        if (ev.killed) sound.play("breach_impact");
         break;
       case "player_hit":
         sound.play("guard_hit");
         combatCam.punch({ x: -state.player.aim.x, z: -state.player.aim.z }, 0.55);
         break;
       case "near_miss":
-        sound.play("ui_hover");
+        sound.play("dodge_whoosh");
+        break;
+      case "enemy_telegraph":
+        sound.play("enemy_volley_tell");
         break;
       case "sanctum_claim":
         sound.play("sanctum_reversal");
@@ -157,6 +195,10 @@ function handleEvents(events: ReturnType<typeof stepSimulation>): void {
 function restart(): void {
   state = createInitialCombatState();
   resetInputBuffers();
+  wasFireHeld = false;
+  fireHeld = false;
+  chargeReadyPlayed = false;
+  sound.stopBowDraw();
   story.reset();
   combatCam.hitstopPause = 0;
   hud.render(state);
@@ -169,6 +211,15 @@ function restart(): void {
 
 function unlockAudio(): void {
   sound.unlock();
+}
+
+function runFrames(count: number, input: FrameInput): void {
+  for (let i = 0; i < count; i++) {
+    const events = stepSimulation(state, input, 1 / 60);
+    handleEvents(events);
+  }
+  arena.sync(state, combatCam.camera);
+  hud.render(state);
 }
 
 window.addEventListener("keydown", (ev) => {
@@ -215,6 +266,14 @@ window.__CHAKRA__ = {
   getState: () => serializeCombatState(state),
   getRaw: () => state,
   restart: () => restart(),
+  runFrames,
+  showcaseEscape: () => {
+    const events = showcaseEscapePhase(state);
+    handleEvents(events);
+    hud.showStory(STORY_CAPTIONS[4]);
+    arena.sync(state, combatCam.camera);
+    hud.render(state);
+  },
   standeeReport: () => arena.standeeReport(),
   storyText: () => hud.storyText(),
   audioStatus: () => ({
@@ -224,6 +283,7 @@ window.__CHAKRA__ = {
     recent: sound.recentCues(),
   }),
   step: (input: FrameInput, dt: number) => stepSimulation(state, input, dt),
+  isDrawing: () => state.player.drawing,
 };
 
 async function boot(): Promise<void> {
@@ -243,8 +303,16 @@ let last = performance.now();
 function frame(now: number): void {
   const rawDt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  handleBowAudio();
+  if (dodgePressed || state.player.dodgeTime > 0) {
+    /* dodge sound on transition handled via events */
+  }
+  const prevDodge = state.player.dodgeTime;
   const input = frameInput();
   const events = stepSimulation(state, input, rawDt);
+  if (state.player.dodgeTime > 0 && prevDodge <= 0) {
+    sound.play("dodge_whoosh");
+  }
   handleEvents(events);
   const cap = story.poll(state);
   if (cap) {

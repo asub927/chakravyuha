@@ -1,14 +1,15 @@
 {
-  "pack": "Chakravyuha Tactile Audio Pack v1.0",
+  "pack": "Chakravyuha Tactile Audio Pack v2.0 (Board + Real-Time Archery Combat)",
   "palette": "Carved dark soapstone, tarnished temple brass, Nagara war-drum, Shankha conch, temple Ghanta & Manjira, subtle Tanpura dusk wind",
   "format": "MP3 (44.1kHz stereo, universal browser support, Web Audio API ready)",
-  "totalSizeBytes": 295326,
-  "totalSizeKB": 288.4,
+  "totalSizeBytes": 347235,
+  "totalSizeKB": 339.1,
   "notesForBuilder": [
     "Unlock AudioContext on first user click/keydown.",
     "Apply cue.pitchJitter (e.g. playbackRate = 1 + (Math.random()*2 - 1) * pitchJitter) on repeated foley like piece_step, ring_detent, and ui_hover so it never sounds robotic.",
     "Provide a small corner Mute toggle (M key) and duck ambient_kurukshetra by -6 dB during sanctum_reversal, victory_stinger, and defeat_stinger.",
-    "All cues are original procedural/physical-model foley (CC0 / zero external license dependencies)."
+    "All cues are original procedural/physical-model foley (CC0 / zero external license dependencies).",
+    "Stop bow_draw cleanly on mouseup/release (or fade out over 40ms) and trigger arrow_loose or piercing_astra_release immediately."
   ],
   "cues": [
     {
@@ -141,6 +142,86 @@
       "description": "12s seamless loop of dry Kurukshetra dusk wind and faint tanpura Sa-Pa drone",
       "durationSec": 12.04,
       "sizeBytes": 144866
+    },
+    {
+      "id": "bow_draw",
+      "file": "bow_draw.mp3",
+      "trigger": "Player holds mouse button to draw Abhimanyu's Raudra bow",
+      "volume": 0.62,
+      "pitchJitter": 0.04,
+      "description": "Taut bamboo/horn bow creak with rising hemp-string tension",
+      "durationSec": 0.65,
+      "sizeBytes": 9917
+    },
+    {
+      "id": "bow_charge_ready",
+      "file": "bow_charge_ready.mp3",
+      "trigger": "Bow draw crosses full-charge threshold for Piercing Astra",
+      "volume": 0.68,
+      "pitchJitter": 0.0,
+      "description": "Crisp manjira brass harmonic chime signaling Piercing Astra ready",
+      "durationSec": 0.32,
+      "sizeBytes": 5529
+    },
+    {
+      "id": "arrow_loose",
+      "file": "arrow_loose.mp3",
+      "trigger": "Player releases quick arrow shot",
+      "volume": 0.82,
+      "pitchJitter": 0.06,
+      "description": "Snappy taut bowstring twang with tight fletching air-zip",
+      "durationSec": 0.28,
+      "sizeBytes": 4797
+    },
+    {
+      "id": "piercing_astra_release",
+      "file": "piercing_astra_release.mp3",
+      "trigger": "Player releases fully charged Piercing Astra arrow",
+      "volume": 0.92,
+      "pitchJitter": 0.03,
+      "description": "Thunderous Raudra bow crack, bronze Astra harmonic ring, fiery wind tear, and Nagara sub-punch",
+      "durationSec": 0.62,
+      "sizeBytes": 9552
+    },
+    {
+      "id": "dodge_whoosh",
+      "file": "dodge_whoosh.mp3",
+      "trigger": "Player triggers Space dodge-roll / dash",
+      "volume": 0.72,
+      "pitchJitter": 0.06,
+      "description": "Fast cloth-and-wind swipe with dry Kurukshetra dirt boot scuff",
+      "durationSec": 0.28,
+      "sizeBytes": 4797
+    },
+    {
+      "id": "arrow_hit_flesh",
+      "file": "arrow_hit_flesh.mp3",
+      "trigger": "Arrow lands on Kaurava soldier or unshielded Maharathi",
+      "volume": 0.84,
+      "pitchJitter": 0.07,
+      "description": "Meaty dry impact thud with crisp arrow-shaft thwack",
+      "durationSec": 0.22,
+      "sizeBytes": 4066
+    },
+    {
+      "id": "arrow_hit_shield",
+      "file": "arrow_hit_shield.mp3",
+      "trigger": "Arrow strikes shield, Maharathi guard block, or stone ring wall",
+      "volume": 0.82,
+      "pitchJitter": 0.06,
+      "description": "Hammered bronze shield clang with metallic ricochet overtones",
+      "durationSec": 0.34,
+      "sizeBytes": 5894
+    },
+    {
+      "id": "enemy_volley_tell",
+      "file": "enemy_volley_tell.mp3",
+      "trigger": "Kaurava archers or Maharathi telegraph an incoming arrow volley",
+      "volume": 0.78,
+      "pitchJitter": 0.03,
+      "description": "Rising brass warning swell and synchronized bow-draw rattle before enemy volley",
+      "durationSec": 0.45,
+      "sizeBytes": 7357
     }
   ]
 }
