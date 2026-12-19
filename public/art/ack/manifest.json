@@ -1,0 +1,40 @@
+{
+  "style": "Amar Chitra Katha hand-inked Indian comic cel-shading (alpha-cutout 2D tabletop standees)",
+  "canvasSize": 512,
+  "anchor": [
+    0.5,
+    0.03125
+  ],
+  "sprites": {
+    "abhimanyu": {
+      "file": "abhimanyu.png",
+      "role": "hero",
+      "scale": 1.15,
+      "ringColor": "#f4c24e"
+    },
+    "kaurava_soldier": {
+      "file": "kaurava_soldier.png",
+      "role": "guard",
+      "scale": 0.85,
+      "ringColor": "#c8564e"
+    },
+    "dronacharya": {
+      "file": "dronacharya.png",
+      "role": "maharathi",
+      "scale": 1.2,
+      "ringColor": "#d63b4a"
+    },
+    "karna": {
+      "file": "karna.png",
+      "role": "maharathi",
+      "scale": 1.2,
+      "ringColor": "#d63b4a"
+    },
+    "jayadratha": {
+      "file": "jayadratha.png",
+      "role": "maharathi",
+      "scale": 1.2,
+      "ringColor": "#d63b4a"
+    }
+  }
+}
