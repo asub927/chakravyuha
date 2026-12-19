@@ -97,6 +97,11 @@ export class SoundEngine {
   private pendingStory = false;
   private readonly played: CueId[] = [];
 
+  async load(): Promise<void> {
+    this.unlock();
+    if (this.loading) await this.loading;
+  }
+
   unlock(): void {
     if (this.unlocked) {
       void this.context?.resume().catch(() => undefined);

@@ -35,6 +35,50 @@
       "role": "maharathi",
       "scale": 1.2,
       "ringColor": "#d63b4a"
+    },
+    "abhimanyu_draw": {
+      "file": "abhimanyu_draw.png",
+      "role": "hero_draw",
+      "scale": 1.15,
+      "ringColor": "#f4c24e",
+      "note": "Swap in when holding mouse to draw Raudra bow; flip X when aiming left"
+    }
+  },
+  "projectiles": {
+    "arrow_quick": {
+      "file": "arrow_quick.png",
+      "size": [
+        256,
+        128
+      ],
+      "facing": "+X",
+      "note": "Standard quick-shot arrow"
+    },
+    "arrow_astra": {
+      "file": "arrow_astra.png",
+      "size": [
+        256,
+        128
+      ],
+      "facing": "+X",
+      "note": "Charged Piercing Astra arrow"
+    },
+    "arrow_enemy": {
+      "file": "arrow_enemy.png",
+      "size": [
+        256,
+        128
+      ],
+      "facing": "+X",
+      "note": "Kaurava archer / Maharathi volley arrow"
+    },
+    "hit_spark": {
+      "file": "hit_spark.png",
+      "size": [
+        256,
+        256
+      ],
+      "note": "Impact starburst flash (80ms hitstop)"
     }
   }
 }

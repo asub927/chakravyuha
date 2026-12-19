@@ -225,3 +225,75 @@ body,
   display: flex;
   gap: 6px;
 }
+
+.combat-hud {
+  top: 12px;
+  left: 12px;
+  right: auto;
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-width: 0;
+}
+
+.hp-pips {
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px;
+  background: rgba(16, 18, 22, 0.82);
+  border: 1px solid #3a414c;
+  width: fit-content;
+}
+
+.hp-pip {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #c8564e;
+  opacity: 0.35;
+}
+
+.hp-pip.full {
+  background: radial-gradient(circle at 35% 35%, #ffb8b0, #c8564e);
+  opacity: 1;
+}
+
+.ring-minimap {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  border: 1px solid #3a414c;
+  background: rgba(16, 18, 22, 0.82);
+  pointer-events: none;
+}
+
+.combat-hud .mute-toggle {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+}
+
+.boss-bar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -120px);
+  width: min(360px, 70vw);
+  padding: 6px 8px;
+  background: rgba(16, 18, 22, 0.88);
+  border: 1px solid #5a3038;
+  pointer-events: none;
+}
+
+.boss-name {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+  color: #f0b0b0;
+}
+
+.boss-fill {
+  height: 8px;
+  background: linear-gradient(90deg, #d63b4a, #ff8a70);
+}
