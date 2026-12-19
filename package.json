@@ -1,19 +1,21 @@
 {
   "name": "chakravyuha",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "preview": "vite preview"
   },
   "dependencies": {
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.57.0",
     "@types/three": "^0.187.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",

@@ -1,4 +1,7 @@
-export * from "./types";
-export * from "./board";
-export * from "./state";
-export * from "./rules";
+export {
+  createInitialCombatState as createInitialState,
+  serializeCombatState as serializeState,
+  stepSimulation,
+  resetInputBuffers,
+} from "../combat";
+export type { CombatState as GameState, FrameInput, CombatEvent } from "../combat";

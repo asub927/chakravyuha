@@ -1,6 +1,8 @@
-# Chakravyuha — Phase 1 Gray Box
+# Chakravyuha — Real-Time 3/4 Archery Arena (R4)
 
-Playable 3D browser toy of the Chakravyuha: three rotating rings, gates, guards, Breach charges, and the Enter → Reverse → Escape loop.
+Playable Three.js arena: draw Abhimanyu's bow, dodge Kaurava volleys, pierce rotating Chakravyuha gates, claim the *Garbha* sanctum, and fight back out past Jayadratha. Ships for GitHub Pages (`base: './'`) with Amar Chitra Katha standees and bundled MP3 cues.
+
+See `GDD.md` (v0.4) for the full design spec.
 
 ## Run
 
@@ -11,19 +13,18 @@ npm run dev
 
 ```bash
 npm test
+npm run test:e2e
 npm run typecheck
 npm run build
 ```
 
 ## Controls
 
-- Click a highlighted sector to Step or Breach
-- Click your current sector or **Ride** to hold and ride the spin
-- Hover a valid move to preview landing after Beat 2
-- **Undo** rewinds one turn
-- **R** or **Restart** resets
-- **Free Spin** disables rules so rings can be spun as a toy: click or drag a ring, or use **Shift Formation**
-- **F2** captures state JSON plus a note
-- **M** or the corner button mutes tabletop audio
+- **WASD / Arrow keys** — move (55% speed while drawing)
+- **Hold LMB** — aim with ground trajectory + charge arc; release to loose Quick Shot or Piercing Astra
+- **Space / Shift** — dodge-roll (i-frames + cooldown)
+- **R** — instant restart
+- **M** — mute audio
+- **F2** — feedback snapshot modal
 
-Standee art lives in `public/art/ack/`. Tactile cues live in `public/audio/`. Day-13 captions appear once per run and reset with **R**.
+Assets: `public/art/ack/` (10 PNGs) and `public/audio/` (13 MP3s). All URLs are relative for `/chakravyuha/` GitHub Pages hosting.

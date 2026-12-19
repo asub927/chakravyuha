@@ -1,24 +1,25 @@
 import * as THREE from "three";
 import "./style.css";
 import {
-  actionForDestination,
-  createInitialState,
-  previewLanding,
-  resolveTurn,
-  serializeState,
-  snapshotState,
-  type Action,
-  type GameState,
-  type Position,
-  type RingId,
-} from "./game";
+  createInitialCombatState,
+  PIERCING_MIN,
+  resetInputBuffers,
+  serializeCombatState,
+  showcaseEscapePhase,
+  stepSimulation,
+  HITSTOP_SEC,
+  type CombatState,
+  type FrameInput,
+} from "./combat";
 import { SoundEngine } from "./audio/soundEngine";
-import { BoardView } from "./scene/boardView";
-import { CameraRig } from "./scene/cameraRig";
+import { loadCombatArt } from "./scene/combatArt";
+import { ArenaView } from "./scene/arenaView";
+import { CombatCamera } from "./scene/combatCamera";
 import { DustPuffs } from "./scene/particles";
 import { FeedbackOverlay } from "./ui/feedback";
-import { Hud } from "./ui/hud";
-import { StoryRun } from "./ui/story";
+import { CombatHud } from "./ui/combatHud";
+import { CombatStory } from "./ui/combatStory";
+import { STORY_CAPTIONS } from "./ui/story";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#board")!;
 const hudRoot = document.querySelector<HTMLElement>("#hud-root")!;
@@ -27,506 +28,253 @@ const feedbackRoot = document.querySelector<HTMLElement>("#feedback-root")!;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setClearColor(0x14171b, 1);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xf4f7fb, 0x4a5360, 1.45));
-scene.add(new THREE.AmbientLight(0xf3f0e8, 0.62));
-const key = new THREE.DirectionalLight(0xfff1dc, 0.78);
-key.position.set(6, 14, 4);
+scene.background = new THREE.Color(0x6e5638);
+scene.fog = new THREE.FogExp2(0x9a7d58, 0.011);
+
+scene.add(new THREE.HemisphereLight(0xfff4e8, 0x5a4630, 1.35));
+scene.add(new THREE.AmbientLight(0xf3e6d0, 0.42));
+
+const key = new THREE.DirectionalLight(0xfff1dc, 0.88);
+key.position.set(10, 22, 14);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
-key.shadow.camera.near = 1;
-key.shadow.camera.far = 36;
-key.shadow.camera.left = -10;
-key.shadow.camera.right = 10;
-key.shadow.camera.top = 10;
-key.shadow.camera.bottom = -10;
+key.shadow.bias = -0.0015;
+key.shadow.normalBias = 0.06;
+key.shadow.camera.near = 4;
+key.shadow.camera.far = 55;
+key.shadow.camera.left = -28;
+key.shadow.camera.right = 28;
+key.shadow.camera.top = 28;
+key.shadow.camera.bottom = -28;
 scene.add(key);
-const fill = new THREE.DirectionalLight(0xe4eeff, 0.7);
-fill.position.set(-7, 9, 6);
-scene.add(fill);
-const rim = new THREE.DirectionalLight(0xd5e4ff, 0.62);
-rim.position.set(-5, 8, -8);
-scene.add(rim);
-const farFill = new THREE.DirectionalLight(0xf7f1e6, 0.48);
-farFill.position.set(4, 7, -8);
-scene.add(farFill);
 
-const board = new BoardView();
-scene.add(board.root);
+const artPromise = loadCombatArt();
+const arena = new ArenaView(artPromise);
+scene.add(arena.root);
 const dust = new DustPuffs();
 scene.add(dust.group);
-const cameraRig = new CameraRig(window.innerWidth / window.innerHeight);
-const timer = new THREE.Timer();
-timer.connect(document);
-
-let state = createInitialState();
-let undoState: GameState | null = null;
-let busy = false;
-let freeSpin = false;
-let hover: Position | null = null;
-let actionPhase: "idle" | "step" | "ride" | "breach" | "spin" = "idle";
-let visualsPaused = false;
+const combatCam = new CombatCamera(window.innerWidth / window.innerHeight);
 const sound = new SoundEngine();
-const story = new StoryRun();
+const story = new CombatStory();
 
+let state: CombatState = createInitialCombatState();
+const keys = new Set<string>();
+let fireHeld = false;
+let wasFireHeld = false;
+let fireReleased = false;
+let dodgePressed = false;
+let chargeReadyPlayed = false;
+const pointer = { x: 0, y: 0 };
 const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-const DRAG_THRESHOLD = 7;
-let pointerDown = false;
-let dragging = false;
-let downX = 0;
-let downY = 0;
-let lastX = 0;
-let lastY = 0;
-let downRing: RingId | null = null;
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const aimWorld = new THREE.Vector3();
 
-const hud = new Hud(hudRoot, {
-  onRide: () => {
-    void commit({ kind: "ride", to: { ...state.player } });
-  },
-  onUndo: () => undo(),
-  onRestart: () => restart(),
-  onFreeSpin: () => toggleFreeSpin(),
-  onShiftFormation: () => shiftFormation(),
-  onMute: () => toggleMute(),
-});
 const feedback = new FeedbackOverlay(feedbackRoot);
+const hud = new CombatHud(hudRoot, {
+  onRestart: () => restart(),
+  onMute: () => {
+    sound.unlock();
+    hud.setMuted(sound.toggleMute());
+  },
+});
 
-function setCursor(pointerOn: boolean): void {
-  canvas.classList.toggle("pointer", pointerOn);
+function moveInput(): { x: number; z: number } {
+  let x = 0;
+  let z = 0;
+  if (keys.has("w") || keys.has("arrowup")) z -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) z += 1;
+  if (keys.has("a") || keys.has("arrowleft")) x -= 1;
+  if (keys.has("d") || keys.has("arrowright")) x += 1;
+  const len = Math.hypot(x, z);
+  if (len > 0) return { x: x / len, z: z / len };
+  return { x: 0, z: 0 };
 }
 
-function refreshView(): void {
-  if (!freeSpin) {
-    board.sync(state);
-    if (state.outcome === "playing") {
-      board.setHighlights(state, hover);
-    }
-  } else {
-    board.setHighlights(state, null);
-    board.hideGhost();
-  }
-  hud.render(state, freeSpin);
-}
-
-function pickAt(clientX: number, clientY: number): { pos: Position | null; ring: RingId | null } {
+function updateAim(): void {
   const rect = canvas.getBoundingClientRect();
-  pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, cameraRig.camera);
-  const hits = raycaster.intersectObjects(board.pickables, false);
-  const hit = hits[0];
-  if (!hit) return { pos: null, ring: null };
-  return {
-    pos: board.pick(hit.object, state),
-    ring: board.ringFromObject(hit.object),
+  const ndc = new THREE.Vector2(
+    ((pointer.x - rect.left) / rect.width) * 2 - 1,
+    -((pointer.y - rect.top) / rect.height) * 2 + 1,
+  );
+  raycaster.setFromCamera(ndc, combatCam.camera);
+  raycaster.ray.intersectPlane(groundPlane, aimWorld);
+}
+
+function frameInput(): FrameInput {
+  updateAim();
+  const move = moveInput();
+  const toAim = {
+    x: aimWorld.x - state.player.pos.x,
+    z: aimWorld.z - state.player.pos.z,
   };
+  const input: FrameInput = {
+    move,
+    aimScreen: { x: pointer.x, z: pointer.y },
+    aimWorld: toAim,
+    fireHeld,
+    fireReleased,
+    dodgePressed,
+  };
+  fireReleased = false;
+  dodgePressed = false;
+  return input;
 }
 
-async function wait(ms: number): Promise<void> {
-  let elapsed = 0;
-  let last = performance.now();
-  while (elapsed < ms) {
-    await new Promise((resolve) => setTimeout(resolve, 16));
-    const now = performance.now();
-    if (!visualsPaused) elapsed += now - last;
-    last = now;
+function handleBowAudio(): void {
+  if (fireHeld && !wasFireHeld) {
+    sound.startBowDraw();
+    chargeReadyPlayed = false;
   }
+  if (!fireHeld && wasFireHeld) {
+    sound.stopBowDraw();
+    chargeReadyPlayed = false;
+  }
+  if (fireHeld && state.player.drawTime >= PIERCING_MIN && !chargeReadyPlayed) {
+    chargeReadyPlayed = true;
+    sound.play("bow_charge_ready");
+  }
+  wasFireHeld = fireHeld;
 }
 
-async function waitUntilIdle(): Promise<void> {
-  while (board.isAnimating() || visualsPaused) {
-    await new Promise((resolve) => setTimeout(resolve, 16));
+function handleEvents(events: ReturnType<typeof stepSimulation>): void {
+  for (const ev of events) {
+    switch (ev.kind) {
+      case "player_shot":
+        sound.stopBowDraw();
+        sound.play(ev.arrowKind === "astra" ? "piercing_astra_release" : "arrow_loose");
+        combatCam.punch(state.player.aim, ev.arrowKind === "astra" ? 0.45 : 0.15);
+        break;
+      case "shield_deflect":
+        sound.play("arrow_hit_shield");
+        break;
+      case "shield_break":
+      case "gate_shatter":
+        sound.play("breach_impact");
+        sound.play("arrow_hit_shield");
+        combatCam.hitstopPause = HITSTOP_SEC;
+        combatCam.punch(state.player.aim, 0.5);
+        break;
+      case "hit_enemy":
+        if (ev.killed && ev.piercing) combatCam.hitstopPause = HITSTOP_SEC;
+        arena.spawnHitSpark(
+          state.enemies.find((e) => e.id === ev.enemyId)?.pos ?? state.player.pos,
+        );
+        sound.play(ev.piercing ? "arrow_hit_flesh" : "arrow_hit_flesh");
+        if (ev.killed) sound.play("breach_impact");
+        break;
+      case "player_hit":
+        sound.play("guard_hit");
+        combatCam.punch({ x: -state.player.aim.x, z: -state.player.aim.z }, 0.55);
+        break;
+      case "near_miss":
+        sound.play("dodge_whoosh");
+        break;
+      case "enemy_telegraph":
+        sound.play("enemy_volley_tell");
+        break;
+      case "sanctum_claim":
+        sound.play("sanctum_reversal");
+        sound.play("gate_seal");
+        break;
+      case "win":
+        sound.play("victory_stinger");
+        break;
+      case "loss":
+        sound.play("defeat_stinger");
+        break;
+      default:
+        break;
+    }
   }
-}
-
-async function waitUntilCameraSettled(): Promise<void> {
-  while (cameraRig.isPunching() || visualsPaused) {
-    await new Promise((resolve) => setTimeout(resolve, 16));
-  }
-}
-
-async function commit(action: Action): Promise<void> {
-  if (busy || freeSpin || state.outcome !== "playing" || feedback.isOpen) return;
-  busy = true;
-  hover = null;
-  board.hideGhost();
-  hud.setHoverReadout(null);
-  setCursor(false);
-  let resolution;
-  try {
-    resolution = resolveTurn(state, action);
-  } catch (error) {
-    busy = false;
-    refreshView();
-    throw error;
-  }
-  undoState = snapshotState(state);
-  const victimIndex = state.guards.findIndex((guard, i) => {
-    const next = resolution.afterAction.guards[i];
-    return guard.alive && next !== undefined && !next.alive;
-  });
-
-  if (action.kind === "ride") {
-    actionPhase = "ride";
-    sound.play("piece_ride");
-    board.setPose("ride");
-    await wait(220);
-  } else if (action.kind === "step") {
-    actionPhase = "step";
-    sound.play("piece_step");
-    await board.animateHop(state.player, resolution.afterAction.player);
-  } else {
-    actionPhase = "breach";
-    cameraRig.punchIn(
-      board.worldPosition(state.player),
-      board.worldPosition(resolution.afterAction.player),
-      timer.getElapsed(),
-      "clash",
-    );
-    board.setArrowsVisible(false);
-    const breachAnim = board.animateBreach(
-      state.player,
-      resolution.afterAction.player,
-      0.7,
-    );
-    await wait(340);
-    dust.burst(board.worldPosition(resolution.afterAction.player, 0.35), 12);
-    dust.shockwave(board.worldPosition(resolution.afterAction.player, 0.12));
-    await breachAnim;
-    if (victimIndex >= 0) board.playGuardShatter(victimIndex);
-    cameraRig.hitstop(timer.getElapsed(), 0.08);
-    sound.play("breach_impact");
-    await wait(80);
-  }
-
-  if (resolution.claimedSanctum) {
-    cameraRig.punchIn(
-      board.worldPosition(resolution.afterAction.player),
-      board.worldPosition({ zone: "sanctum", sector: 0 }),
-      timer.getElapsed(),
-    );
-    board.setArrowsVisible(false);
-    dust.burst(board.worldPosition({ zone: "sanctum", sector: 0 }, 0.3), 12);
-    cameraRig.hitstop(timer.getElapsed(), 0.08);
-    sound.play("sanctum_reversal");
-    sound.play("gate_seal");
-    await wait(280);
-  }
-
-  if (action.kind !== "breach" && !resolution.claimedSanctum) {
-    actionPhase = "spin";
-  }
-  sound.play("ring_rotate");
-  if (action.kind === "ride") board.setPose("ride");
-  board.attachPlayerForRide(resolution.afterAction);
-  board.startRingSpin(resolution.afterAction, resolution.spun);
-  await waitUntilIdle();
-  dust.burst(new THREE.Vector3(0, 0.2, 0), 8);
-  state = resolution.afterShift;
-  if (action.kind === "breach" || resolution.claimedSanctum) {
-    board.attachPlayerForRide(state);
-    await waitUntilCameraSettled();
-  }
-  board.sync(state);
-  board.setArrowsVisible(true);
-  if (resolution.contact) {
-    dust.burst(board.worldPosition(resolution.contact.to, 0.3), 8);
-    sound.play("guard_hit");
-  }
-  refreshView();
-  presentStory(story.afterTurn(state));
-  if (state.outcome === "won") sound.play("victory_stinger");
-  if (state.outcome === "lost_hp" || state.outcome === "lost_turns") sound.play("defeat_stinger");
-  actionPhase = "idle";
-  busy = false;
-  board.setArrowsVisible(true);
-}
-
-function undo(): void {
-  if (busy || !undoState) return;
-  state = snapshotState(undoState);
-  undoState = null;
-  hover = null;
-  hud.setHoverReadout(null);
-  refreshView();
 }
 
 function restart(): void {
-  if (busy) return;
-  state = createInitialState();
-  undoState = null;
-  hover = null;
-  freeSpin = false;
-  actionPhase = "idle";
-  board.setArrowsVisible(true);
-  cameraRig.resetOrbit();
-  hud.setHoverReadout(null);
-  hud.clearStory();
+  state = createInitialCombatState();
+  resetInputBuffers();
+  wasFireHeld = false;
+  fireHeld = false;
+  chargeReadyPlayed = false;
+  sound.stopBowDraw();
   story.reset();
-  refreshView();
-  presentStory(story.opening(state));
-}
-
-function toggleMute(): void {
-  sound.unlock();
-  hud.setMuted(sound.toggleMute());
-}
-
-function presentStory(caption: ReturnType<StoryRun["opening"]>): void {
-  if (!caption) return;
-  hud.showStory(caption);
-  sound.play("story_beat");
-}
-
-function toggleFreeSpin(): void {
-  if (busy) return;
-  freeSpin = !freeSpin;
-  hover = null;
-  hud.setHoverReadout(freeSpin ? "Free Spin: drag a ring" : null);
-  refreshView();
-}
-
-function freeSpinRing(ring: RingId, dir: "CW" | "CCW"): void {
-  if (!freeSpin || board.isAnimating()) return;
-  sound.play("ring_detent");
-  board.startFreeSpin(ring, dir);
-}
-
-function shiftFormation(): void {
-  if (!freeSpin || board.isAnimating()) return;
-  sound.play("ring_rotate");
-  board.shiftFormation(state);
-}
-
-function updateHover(clientX: number, clientY: number): void {
-  if (busy || feedback.isOpen) {
-    hover = null;
-    board.hideGhost();
-    hud.setHoverReadout(null);
-    setCursor(false);
-    return;
+  combatCam.hitstopPause = 0;
+  hud.render(state);
+  const cap = story.opening();
+  if (cap) {
+    hud.showStory(cap);
+    sound.play("story_beat");
   }
-  const { pos, ring } = pickAt(clientX, clientY);
-  if (freeSpin) {
-    hover = null;
-    board.hideGhost();
-    hud.setHoverReadout(ring ? "Drag or click to wheel this ring" : "Free Spin");
-    setCursor(ring !== null);
-    return;
-  }
-  if (state.outcome !== "playing") {
-    setCursor(false);
-    return;
-  }
-  hover = pos;
-  board.setHighlights(state, hover);
-  if (!pos) {
-    board.hideGhost();
-    hud.setHoverReadout(null);
-    setCursor(false);
-    return;
-  }
-  const label = board.hoverLabel(state, pos);
-  hud.setHoverReadout(label);
-  const action = actionForDestination(state, pos);
-  sound.hover(action ? `${pos.zone}:${pos.sector}` : null);
-  setCursor(label !== null);
-  if (!action) {
-    board.hideGhost();
-    return;
-  }
-  board.faceToward(action.to);
-  board.showPreview(action.to, previewLanding(state, action));
-}
-
-function handleClick(clientX: number, clientY: number, shiftKey: boolean): void {
-  if (feedback.isOpen) return;
-  const { pos, ring } = pickAt(clientX, clientY);
-  if (freeSpin) {
-    if (ring) freeSpinRing(ring, shiftKey ? "CCW" : "CW");
-    return;
-  }
-  if (busy || !pos || state.outcome !== "playing") return;
-  const action = actionForDestination(state, pos);
-  if (action) void commit(action);
 }
 
 function unlockAudio(): void {
   sound.unlock();
 }
 
-window.addEventListener("pointerdown", unlockAudio);
-window.addEventListener("keydown", unlockAudio);
-
-canvas.addEventListener("pointerdown", (ev) => {
-  pointerDown = true;
-  dragging = false;
-  downX = ev.clientX;
-  downY = ev.clientY;
-  lastX = ev.clientX;
-  lastY = ev.clientY;
-  downRing = pickAt(ev.clientX, ev.clientY).ring;
-  canvas.setPointerCapture(ev.pointerId);
-});
-
-canvas.addEventListener("pointermove", (ev) => {
-  if (pointerDown) {
-    const dist = Math.hypot(ev.clientX - downX, ev.clientY - downY);
-    if (dist > DRAG_THRESHOLD) dragging = true;
-    if (dragging) {
-      const dx = ev.clientX - lastX;
-      const dy = ev.clientY - lastY;
-      if (freeSpin && downRing) {
-        const center = screenCenter();
-        const prev = Math.atan2(lastY - center.y, lastX - center.x);
-        const next = Math.atan2(ev.clientY - center.y, ev.clientX - center.x);
-        let delta = next - prev;
-        if (delta > Math.PI) delta -= Math.PI * 2;
-        if (delta < -Math.PI) delta += Math.PI * 2;
-        board.nudgeRing(downRing, -delta);
-        hud.setHoverReadout("Wheeling ring");
-      } else if (!freeSpin) {
-        cameraRig.orbit(dx, dy);
-      }
-      setCursor(false);
-    }
-    lastX = ev.clientX;
-    lastY = ev.clientY;
-    return;
+function runFrames(count: number, input: FrameInput): void {
+  for (let i = 0; i < count; i++) {
+    const events = stepSimulation(state, input, 1 / 60);
+    handleEvents(events);
   }
-  updateHover(ev.clientX, ev.clientY);
-});
-
-canvas.addEventListener("pointerup", (ev) => {
-  if (!pointerDown) return;
-  pointerDown = false;
-  if (dragging) {
-    if (freeSpin && downRing) {
-      sound.play("ring_detent");
-      board.snapRing(downRing);
-    }
-  } else {
-    handleClick(ev.clientX, ev.clientY, ev.shiftKey);
-  }
-  dragging = false;
-  downRing = null;
-});
+  arena.sync(state, combatCam.camera);
+  hud.render(state);
+}
 
 window.addEventListener("keydown", (ev) => {
+  unlockAudio();
+  keys.add(ev.key.toLowerCase());
+  if (ev.key === " " || ev.key === "Shift") dodgePressed = true;
+  if (ev.key === "r" || ev.key === "R") restart();
+  if (ev.key === "m" || ev.key === "M") hud.setMuted(sound.toggleMute());
   if (ev.key === "F2") {
     ev.preventDefault();
-    feedback.open(state, {
-      freeSpin,
-      ringDisplay: "see ringAnglesDeg",
-    });
-    return;
+    feedback.open(state, {});
   }
   if (ev.key === "Escape") feedback.close();
-  if (ev.key === "r" || ev.key === "R") restart();
-  if ((ev.key === "m" || ev.key === "M") && !(ev.target instanceof HTMLTextAreaElement)) {
-    toggleMute();
+});
+window.addEventListener("keyup", (ev) => keys.delete(ev.key.toLowerCase()));
+
+canvas.addEventListener("pointermove", (ev) => {
+  pointer.x = ev.clientX;
+  pointer.y = ev.clientY;
+});
+canvas.addEventListener("pointerdown", (ev) => {
+  unlockAudio();
+  if (ev.button === 0) fireHeld = true;
+});
+canvas.addEventListener("pointerup", (ev) => {
+  if (ev.button === 0) {
+    fireHeld = false;
+    fireReleased = true;
   }
 });
 
 window.addEventListener("resize", () => {
-  cameraRig.resize(window.innerWidth / window.innerHeight);
+  combatCam.resize(window.innerWidth / window.innerHeight);
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-function screenOf(pos: Position): { x: number; y: number } {
-  const v = board.worldPosition(pos, 0.4).project(cameraRig.camera);
-  return {
-    x: ((v.x + 1) / 2) * window.innerWidth,
-    y: ((-v.y + 1) / 2) * window.innerHeight,
-  };
-}
-
-function screenCenter(): { x: number; y: number } {
-  const v = new THREE.Vector3(0, 0.2, 0).project(cameraRig.camera);
-  return {
-    x: ((v.x + 1) / 2) * window.innerWidth,
-    y: ((-v.y + 1) / 2) * window.innerHeight,
-  };
-}
-
 declare global {
   interface Window {
-    __CHAKRA__: {
-      getState: () => ReturnType<typeof serializeState>;
-      getRaw: () => GameState;
-      preview: (pos: Position) => Position | null;
-      act: (action: Action) => Promise<void>;
-      ride: () => Promise<void>;
-      undo: () => void;
-      restart: () => void;
-      setFreeSpin: (on: boolean) => void;
-      spinRing: (ring: RingId, dir: "CW" | "CCW") => void;
-      shiftFormation: () => void;
-      screenOf: (pos: Position) => { x: number; y: number };
-      hoverPreview: (pos: Position) => void;
-      hoverLabel: (pos: Position) => string | null;
-      breachHighlightCount: () => number;
-      standeeReport: () => { ready: boolean; loaded: string[] };
-      storyText: () => string;
-      audioStatus: () => {
-        unlocked: boolean;
-        muted: boolean;
-        loaded: string[];
-        recent: string[];
-      };
-      isBusy: () => boolean;
-      isFreeSpin: () => boolean;
-      getActionPhase: () => string;
-      isCameraClose: () => boolean;
-      setVisualsPaused: (paused: boolean) => void;
-      getOrbit: () => { yaw: number; pitch: number };
-      orbit: (dx: number, dy: number) => void;
-      getCursor: () => string;
-    };
+    __CHAKRA__: Record<string, unknown>;
   }
 }
 
 window.__CHAKRA__ = {
-  getState: () => serializeState(state),
+  getState: () => serializeCombatState(state),
   getRaw: () => state,
-  preview: (pos) => {
-    const action = actionForDestination(state, pos);
-    return action ? previewLanding(state, action) : null;
-  },
-  act: (action) => commit(action),
-  ride: () => commit({ kind: "ride", to: { ...state.player } }),
-  undo: () => undo(),
   restart: () => restart(),
-  setFreeSpin: (on) => {
-    if (freeSpin !== on) toggleFreeSpin();
+  runFrames,
+  showcaseEscape: () => {
+    const events = showcaseEscapePhase(state);
+    handleEvents(events);
+    hud.showStory(STORY_CAPTIONS[4]);
+    arena.sync(state, combatCam.camera);
+    hud.render(state);
   },
-  spinRing: (ring, dir) => freeSpinRing(ring, dir),
-  shiftFormation: () => shiftFormation(),
-  screenOf,
-  hoverPreview: (pos) => {
-    hover = pos;
-    board.setHighlights(state, pos);
-    const label = board.hoverLabel(state, pos);
-    hud.setHoverReadout(label);
-    setCursor(label !== null);
-    const action = actionForDestination(state, pos);
-    if (!action) {
-      board.hideGhost();
-      return;
-    }
-    board.faceToward(action.to);
-    board.showPreview(action.to, previewLanding(state, action));
-  },
-  hoverLabel: (pos) => board.hoverLabel(state, pos),
-  breachHighlightCount: () => board.breachHighlightCount(),
-  standeeReport: () => board.standeeReport(),
+  standeeReport: () => arena.standeeReport(),
   storyText: () => hud.storyText(),
   audioStatus: () => ({
     unlocked: sound.isUnlocked(),
@@ -534,41 +282,49 @@ window.__CHAKRA__ = {
     loaded: sound.loadedCues(),
     recent: sound.recentCues(),
   }),
-  isBusy: () => busy || board.isAnimating(),
-  isFreeSpin: () => freeSpin,
-  getActionPhase: () => actionPhase,
-  isCameraClose: () => cameraRig.isClose(),
-  setVisualsPaused: (paused) => {
-    visualsPaused = paused;
-    board.paused = paused;
-  },
-  getOrbit: () => cameraRig.getOrbit(),
-  orbit: (dx, dy) => cameraRig.orbit(dx, dy),
-  getCursor: () => getComputedStyle(canvas).cursor,
+  step: (input: FrameInput, dt: number) => stepSimulation(state, input, dt),
+  isDrawing: () => state.player.drawing,
 };
 
 async function boot(): Promise<void> {
-  await board.ready;
-  refreshView();
-  presentStory(story.opening(state));
+  await arena.ready;
+  await sound.load();
+  hud.render(state);
+  const cap = story.opening();
+  if (cap) {
+    hud.showStory(cap);
+    sound.play("story_beat");
+  }
 }
 
 void boot();
 
-function frame(): void {
-  if (!visualsPaused) {
-    timer.update();
-    const dt = timer.getDelta();
-    const now = timer.getElapsed();
-    hud.holdStory(busy || board.isAnimating() || cameraRig.isPunching());
-    const locked = board.update(dt, cameraRig.camera);
-    if (locked && freeSpin) {
-      dust.burst(new THREE.Vector3(0, 0.25, 0), 6);
-    }
-    dust.update(dt);
-    cameraRig.update(dt, now);
+let last = performance.now();
+function frame(now: number): void {
+  const rawDt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  handleBowAudio();
+  if (dodgePressed || state.player.dodgeTime > 0) {
+    /* dodge sound on transition handled via events */
   }
-  renderer.render(scene, cameraRig.camera);
+  const prevDodge = state.player.dodgeTime;
+  const input = frameInput();
+  const events = stepSimulation(state, input, rawDt);
+  if (state.player.dodgeTime > 0 && prevDodge <= 0) {
+    sound.play("dodge_whoosh");
+  }
+  handleEvents(events);
+  const cap = story.poll(state);
+  if (cap) {
+    hud.showStory(cap);
+    sound.play("story_beat");
+  }
+  combatCam.update(rawDt, state.player.pos, state.player.aim);
+  arena.sync(state, combatCam.camera);
+  arena.update(rawDt, combatCam.camera);
+  dust.update(rawDt);
+  hud.render(state);
+  renderer.render(scene, combatCam.camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

@@ -1,0 +1,404 @@
+import * as THREE from "three";
+import {
+  CRACKED_GATE_ANGLE,
+  GATE_ARC,
+  OPEN_GATE_ANGLES,
+  RING_RADIUS,
+  SANCTUM_RADIUS,
+  OUTER_RIM_RADIUS,
+  WALL_HALF_WIDTH,
+  PIERCING_MIN,
+} from "../combat/constants";
+import type { CombatState, RingId } from "../combat/types";
+import { annularSectorGeometry } from "./geometry";
+import {
+  applyStandeeIdle,
+  applyStandeeTexture,
+  billboardStandee,
+  createStandee,
+  type StandeeRig,
+} from "./characters";
+import type { CombatArt } from "./combatArt";
+
+const WALL_HEIGHT = 2.1;
+const STANDEE_VISUAL_SCALE = 1.35;
+
+function isCrackedGateAngle(mid: number): boolean {
+  return Math.abs(((mid - CRACKED_GATE_ANGLE + Math.PI * 4) % (Math.PI * 2)) - 0) < GATE_ARC * 0.6;
+}
+
+function isOpenGateAngle(mid: number): boolean {
+  return OPEN_GATE_ANGLES.some(
+    (ga) => Math.abs(((mid - ga + Math.PI * 4) % (Math.PI * 2))) < GATE_ARC * 0.6,
+  );
+}
+
+export class ArenaView {
+  readonly root = new THREE.Group();
+  readonly ready: Promise<void>;
+  private readonly ringGroups: Record<RingId, THREE.Group> = {
+    1: new THREE.Group(),
+    2: new THREE.Group(),
+    3: new THREE.Group(),
+  };
+  private readonly crackedGroups: Record<RingId, THREE.Group> = {
+    1: new THREE.Group(),
+    2: new THREE.Group(),
+    3: new THREE.Group(),
+  };
+  private readonly telegraphGroup = new THREE.Group();
+  private readonly playerRig: StandeeRig;
+  private readonly enemyRigs = new Map<number, StandeeRig>();
+  private readonly arrowMeshes = new Map<number, THREE.Mesh>();
+  private readonly sparks: { mesh: THREE.Mesh; life: number }[] = [];
+  private readonly aimLine: THREE.Line;
+  private readonly chargeArc: THREE.Mesh;
+  private art: CombatArt | null = null;
+
+  constructor(artPromise: Promise<CombatArt>) {
+    this.buildArena();
+    const hero = createStandee(
+      { file: "abhimanyu.png", scale: 1.15, ring: "double", ringColor: "#f4c24e", name: "Abhimanyu" },
+      null,
+      [0.5, 0.03125],
+    );
+    this.playerRig = hero;
+    this.playerRig.root.scale.setScalar(STANDEE_VISUAL_SCALE);
+    this.root.add(hero.root);
+    this.root.add(this.telegraphGroup);
+
+    const aimGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0.12, 0),
+      new THREE.Vector3(4, 0.12, 0),
+    ]);
+    this.aimLine = new THREE.Line(
+      aimGeo,
+      new THREE.LineBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.92 }),
+    );
+    this.root.add(this.aimLine);
+
+    this.chargeArc = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 0.72, 32, 1, 0, Math.PI * 1.2),
+      new THREE.MeshBasicMaterial({
+        color: 0xf4c24e,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.chargeArc.rotation.x = -Math.PI / 2;
+    this.chargeArc.position.y = 0.08;
+    this.root.add(this.chargeArc);
+
+    this.ready = artPromise.then((art) => {
+      this.art = art;
+      applyStandeeTexture(this.playerRig, art.textures.abhimanyu);
+    });
+  }
+
+  private buildArena(): void {
+    const dustPlain = new THREE.Mesh(
+      new THREE.CircleGeometry(72, 72),
+      new THREE.MeshStandardMaterial({
+        color: 0xb89262,
+        roughness: 0.96,
+        metalness: 0.02,
+      }),
+    );
+    dustPlain.rotation.x = -Math.PI / 2;
+    dustPlain.position.y = -0.04;
+    dustPlain.receiveShadow = true;
+    this.root.add(dustPlain);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(OUTER_RIM_RADIUS + 4, 64),
+      new THREE.MeshStandardMaterial({ color: 0xc4a574, roughness: 0.9, metalness: 0.03 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    this.root.add(floor);
+
+    const sanctum = new THREE.Mesh(
+      new THREE.CircleGeometry(SANCTUM_RADIUS, 48),
+      new THREE.MeshStandardMaterial({
+        color: 0xf4c24e,
+        emissive: 0xf4c24e,
+        emissiveIntensity: 0.35,
+        roughness: 0.45,
+      }),
+    );
+    sanctum.rotation.x = -Math.PI / 2;
+    sanctum.position.y = 0.02;
+    this.root.add(sanctum);
+
+    for (const id of [3, 2, 1] as RingId[]) {
+      const g = this.ringGroups[id];
+      const cracks = this.crackedGroups[id];
+      this.root.add(g, cracks);
+      this.rebuildRing(id);
+    }
+  }
+
+  private rebuildRing(id: RingId): void {
+    const g = this.ringGroups[id];
+    const cracks = this.crackedGroups[id];
+    g.clear();
+    cracks.clear();
+    const r = RING_RADIUS[id];
+    const inner = r - WALL_HALF_WIDTH;
+    const outer = r + WALL_HALF_WIDTH;
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xc19a6b,
+      roughness: 0.86,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: 2,
+      polygonOffsetUnits: 2,
+    });
+    const rimMat = new THREE.MeshStandardMaterial({
+      color: 0xe8d2a8,
+      emissive: 0x8a7048,
+      emissiveIntensity: 0.12,
+      roughness: 0.75,
+    });
+    const seg = 12;
+    const step = (Math.PI * 2) / seg;
+    for (let i = 0; i < seg; i++) {
+      const t0 = i * step;
+      const t1 = t0 + step * 0.92;
+      const mid = (t0 + t1) / 2;
+      if (isOpenGateAngle(mid)) continue;
+      if (isCrackedGateAngle(mid)) {
+        const gateGeo = annularSectorGeometry(inner, outer, t0, t1, WALL_HEIGHT * 0.88);
+        const gate = new THREE.Mesh(
+          gateGeo,
+          new THREE.MeshStandardMaterial({
+            color: 0x4a4035,
+            emissive: 0xff9a1a,
+            emissiveIntensity: 0.55,
+            roughness: 0.7,
+            transparent: true,
+            opacity: 0.92,
+          }),
+        );
+        gate.castShadow = false;
+        gate.receiveShadow = true;
+        g.add(gate);
+        const pillar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.35, WALL_HEIGHT * 1.05, 0.35),
+          new THREE.MeshStandardMaterial({
+            color: 0xffc04a,
+            emissive: 0xffa500,
+            emissiveIntensity: 0.9,
+          }),
+        );
+        const cx = Math.cos(mid) * r;
+        const cz = -Math.sin(mid) * r;
+        pillar.position.set(cx, WALL_HEIGHT * 0.5, cz);
+        cracks.add(pillar);
+        continue;
+      }
+      const geo = annularSectorGeometry(inner, outer, t0, t1, WALL_HEIGHT);
+      const mesh = new THREE.Mesh(geo, wallMat);
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      g.add(mesh);
+      const rimGeo = annularSectorGeometry(inner, outer, t0, t1, 0.14);
+      const rim = new THREE.Mesh(rimGeo, rimMat);
+      rim.position.y = WALL_HEIGHT - 0.07;
+      rim.castShadow = false;
+      rim.receiveShadow = false;
+      g.add(rim);
+    }
+  }
+
+  private syncTelegraphs(state: CombatState): void {
+    this.telegraphGroup.clear();
+    for (const e of state.enemies) {
+      if (!e.alive || e.telegraph <= 0) continue;
+      const alpha = 1 - e.telegraph / 0.85;
+      if (e.telegraphKind === "lunge" || e.telegraphKind === "shockwave") {
+        const cone = new THREE.Mesh(
+          new THREE.CircleGeometry(e.telegraphKind === "shockwave" ? 4.2 : 2.6, 24),
+          new THREE.MeshBasicMaterial({
+            color: 0xd63b4a,
+            transparent: true,
+            opacity: 0.22 + alpha * 0.35,
+            depthWrite: false,
+          }),
+        );
+        cone.rotation.x = -Math.PI / 2;
+        cone.position.set(e.pos.x, 0.1, e.pos.z);
+        cone.rotation.z = Math.atan2(e.facing.x, e.facing.z);
+        this.telegraphGroup.add(cone);
+      } else if (
+        e.telegraphKind === "aim" ||
+        e.telegraphKind === "fan" ||
+        e.telegraphKind === "lotus"
+      ) {
+        const len = 9;
+        const pts = [
+          new THREE.Vector3(e.pos.x, 0.11, e.pos.z),
+          new THREE.Vector3(
+            e.pos.x + e.facing.x * len,
+            0.11,
+            e.pos.z + e.facing.z * len,
+          ),
+        ];
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({
+            color: e.boss ? 0xffd566 : 0xff4a4a,
+            transparent: true,
+            opacity: 0.35 + alpha * 0.5,
+          }),
+        );
+        this.telegraphGroup.add(line);
+      }
+    }
+  }
+
+  sync(state: CombatState, camera: THREE.Camera): void {
+    if (!this.art) return;
+    for (const id of [3, 2, 1] as RingId[]) {
+      this.ringGroups[id].rotation.y = state.rings[id].angleRad;
+      this.crackedGroups[id].rotation.y = state.rings[id].angleRad;
+      const pulse = state.rings[id].crackedDestroyed ? 0 : 0.45 + Math.sin(state.time * 5) * 0.25;
+      for (const c of this.crackedGroups[id].children) {
+        const mat = (c as THREE.Mesh).material as THREE.MeshStandardMaterial;
+        mat.emissiveIntensity = state.rings[id].crackedDestroyed ? 0.1 : pulse;
+      }
+    }
+
+    const p = state.player;
+    this.playerRig.root.position.set(p.pos.x, 0, p.pos.z);
+    const drawTex = p.drawing
+      ? (this.art.textures.abhimanyu_draw ?? this.art.textures.abhimanyu)
+      : this.art.textures.abhimanyu;
+    applyStandeeTexture(this.playerRig, drawTex);
+    this.playerRig.figure.scale.x = p.aim.x < 0 ? -1 : 1;
+    if (p.hitIFrames > 0) {
+      this.playerRig.material.opacity = 0.72 + Math.sin(state.time * 28) * 0.12;
+    } else {
+      this.playerRig.material.opacity = 1;
+    }
+    applyStandeeIdle(this.playerRig, state.time, 0);
+    billboardStandee(this.playerRig, camera, 1 / 60);
+
+    const aimLen = 10;
+    const pts = [
+      new THREE.Vector3(p.pos.x, 0.12, p.pos.z),
+      new THREE.Vector3(p.pos.x + p.aim.x * aimLen, 0.12, p.pos.z + p.aim.z * aimLen),
+    ];
+    this.aimLine.geometry.setFromPoints(pts);
+    this.aimLine.visible = p.drawing;
+    this.chargeArc.position.set(p.pos.x, 0.08, p.pos.z);
+    this.chargeArc.visible = p.drawing;
+    const chargeT = Math.min(1, p.drawTime / PIERCING_MIN);
+    this.chargeArc.geometry.dispose();
+    this.chargeArc.geometry = new THREE.RingGeometry(0.55, 0.82, 32, 1, 0, Math.PI * 2 * chargeT);
+    const ready = p.drawTime >= PIERCING_MIN;
+    (this.chargeArc.material as THREE.MeshBasicMaterial).color.set(ready ? 0xffe566 : 0xf4c24e);
+    (this.chargeArc.material as THREE.MeshBasicMaterial).opacity = ready ? 0.95 : 0.58;
+
+    const seen = new Set<number>();
+    for (const e of state.enemies) {
+      if (!e.alive) continue;
+      seen.add(e.id);
+      let rig = this.enemyRigs.get(e.id);
+      if (!rig) {
+        const char = this.art.manifest.characters[e.characterId];
+        const tex = this.art.textures[e.characterId];
+        rig = createStandee(char, tex, this.art.manifest.anchor);
+        rig.root.scale.setScalar(STANDEE_VISUAL_SCALE);
+        this.enemyRigs.set(e.id, rig);
+        this.root.add(rig.root);
+      }
+      rig.root.position.set(e.pos.x, 0, e.pos.z);
+      applyStandeeIdle(rig, state.time, e.id);
+      billboardStandee(rig, camera, 1 / 60);
+      rig.material.color.set(e.telegraph > 0 ? 0xffaaaa : 0xffffff);
+    }
+    for (const [id, rig] of this.enemyRigs) {
+      if (!seen.has(id)) {
+        this.root.remove(rig.root);
+        this.enemyRigs.delete(id);
+      }
+    }
+
+    const arrowSeen = new Set<number>();
+    for (const a of state.arrows) {
+      arrowSeen.add(a.id);
+      let mesh = this.arrowMeshes.get(a.id);
+      if (!mesh && this.art) {
+        const tex =
+          a.kind === "astra"
+            ? this.art.projectiles.arrow_astra
+            : a.kind === "enemy"
+              ? this.art.projectiles.arrow_enemy
+              : this.art.projectiles.arrow_quick;
+        const scale = a.kind === "astra" ? 1.5 : 1.1;
+        mesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(scale * 1.1, scale * 0.42),
+          new THREE.MeshBasicMaterial({
+            map: tex,
+            transparent: true,
+            alphaTest: 0.1,
+            side: THREE.DoubleSide,
+          }),
+        );
+        this.arrowMeshes.set(a.id, mesh);
+        this.root.add(mesh);
+      }
+      if (mesh) {
+        mesh.position.set(a.pos.x, 0.55, a.pos.z);
+        mesh.rotation.y = Math.atan2(a.vel.x, a.vel.z);
+      }
+    }
+    for (const [id, mesh] of this.arrowMeshes) {
+      if (!arrowSeen.has(id)) {
+        this.root.remove(mesh);
+        this.arrowMeshes.delete(id);
+      }
+    }
+    this.syncTelegraphs(state);
+  }
+
+  spawnHitSpark(pos: { x: number; z: number }): void {
+    if (!this.art) return;
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.6, 2.6),
+      new THREE.MeshBasicMaterial({
+        map: this.art.projectiles.hit_spark,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
+    mesh.position.set(pos.x, 1.2, pos.z);
+    this.root.add(mesh);
+    this.sparks.push({ mesh, life: 0.12 });
+  }
+
+  update(dt: number, camera: THREE.Camera): void {
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i]!;
+      s.life -= dt;
+      const mat = s.mesh.material as THREE.MeshBasicMaterial;
+      mat.opacity = Math.max(0, s.life / 0.12);
+      s.mesh.lookAt(camera.position.x, s.mesh.position.y, camera.position.z);
+      if (s.life <= 0) {
+        this.root.remove(s.mesh);
+        this.sparks.splice(i, 1);
+      }
+    }
+  }
+
+  standeeReport(): { ready: boolean; loaded: string[] } {
+    return { ready: this.art !== null, loaded: this.art ? Object.keys(this.art.textures) : [] };
+  }
+}
+
+export function gateWorldAngles(state: CombatState, ring: RingId): number[] {
+  const base = state.rings[ring].angleRad;
+  return [...OPEN_GATE_ANGLES, CRACKED_GATE_ANGLE].map((a) => base + a);
+}
