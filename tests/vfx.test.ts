@@ -9,6 +9,8 @@ import {
   BLOOM_THRESHOLD_MAX,
   BLOOM_THRESHOLD_MIN,
   FORBIDDEN_ACCENTS,
+  FILMIC_CONTRAST,
+  FILMIC_EXPOSURE,
   POINT_LIGHT_POOL_MAX,
 } from "../src/vfx/constants";
 import {
@@ -38,6 +40,8 @@ describe("Round 6 bloom guardrails", () => {
     expect(BLOOM_STRENGTH).toBeLessThanOrEqual(BLOOM_STRENGTH_MAX);
     expect(BLOOM_RADIUS).toBeCloseTo(0.45);
     expect(BLOOM_MIP_LEVELS).toBe(4);
+    expect(FILMIC_EXPOSURE).toBeGreaterThan(1.0);
+    expect(FILMIC_CONTRAST).toBeLessThanOrEqual(1.06);
   });
 
   it("forbids cyberpunk accent hex values", () => {

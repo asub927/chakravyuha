@@ -6,6 +6,9 @@ import {
   resetInputBuffers,
   serializeCombatState,
   showcaseEscapePhase,
+  showcaseR6EscapeFrame,
+  showcaseR6KarnaAstra,
+  showcaseR6Ring3Draw,
   stepSimulation,
   HITSTOP_PERFECT,
   HITSTOP_CHARGED,
@@ -283,6 +286,14 @@ function unlockAudio(): void {
   sound.unlock();
 }
 
+function pumpScene(dt = 1 / 60): void {
+  combatCam.update(dt, state.player.pos, state.player.aim);
+  arena.sync(state, combatCam.camera);
+  arena.update(dt, combatCam.camera);
+  vfx.update(dt, state, combatCam.camera);
+  post.render(scene, combatCam.camera, dt);
+}
+
 function runFrames(count: number, input: FrameInput): void {
   for (let i = 0; i < count; i++) {
     const events = stepSimulation(state, input, 1 / 60);
@@ -357,11 +368,31 @@ window.__CHAKRA__ = {
   getRaw: () => state,
   restart: () => restart(),
   runFrames,
+  pumpScene,
+  showcaseR6Ring3Draw: () => {
+    showcaseR6Ring3Draw(state);
+    handleEvents([]);
+    pumpScene();
+    hud.render(state);
+  },
+  showcaseR6KarnaAstra: () => {
+    const events = showcaseR6KarnaAstra(state);
+    handleEvents(events);
+    pumpScene();
+    hud.render(state);
+  },
+  showcaseR6Escape: () => {
+    const events = showcaseR6EscapeFrame(state);
+    handleEvents(events);
+    pumpScene();
+    hud.render(state);
+  },
   showcaseEscape: () => {
     const events = showcaseEscapePhase(state);
     handleEvents(events);
     hud.showStory(STORY_CAPTIONS[4]);
     arena.sync(state, combatCam.camera);
+    vfx.update(1 / 60, state, combatCam.camera);
     hud.render(state);
   },
   standeeReport: () => arena.standeeReport(),

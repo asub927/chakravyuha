@@ -126,7 +126,7 @@ export class ArenaView {
 
     this.sanctumBeamMat = createSanctumBeamMaterial();
     this.sanctumBeam = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 1.2, 14, 16, 1, true),
+      new THREE.CylinderGeometry(0.35, 1.2, 14, 24, 12, true),
       this.sanctumBeamMat,
     );
     this.sanctumBeam.position.y = 7;
@@ -136,7 +136,7 @@ export class ArenaView {
     this.ready = artPromise.then((art) => {
       this.art = art;
       applyStandeeTexture(this.playerRig, art.textures.abhimanyu);
-      applyStandeeGuard(this.playerRig, "abhimanyu");
+      applyStandeeGuard(this.playerRig);
     });
   }
 
@@ -364,7 +364,6 @@ export class ArenaView {
       ? (this.art.textures.abhimanyu_draw ?? this.art.textures.abhimanyu)
       : this.art.textures.abhimanyu;
     applyStandeeTexture(this.playerRig, drawTex);
-    applyStandeeGuard(this.playerRig, p.drawing ? "abhimanyu_draw" : "abhimanyu");
     this.playerRig.figure.scale.x = p.aim.x < 0 ? -1 : 1;
     if (p.hitIFrames > 0) {
       this.playerRig.material.opacity = 0.72 + Math.sin(state.time * 28) * 0.12;
@@ -375,12 +374,12 @@ export class ArenaView {
     billboardStandee(this.playerRig, camera, 1 / 60);
 
     this.aimLine.visible = false;
+    const perfect = isPerfectWindow(p.drawTime);
     this.chargeArc.position.set(p.pos.x, 0.08, p.pos.z);
-    this.chargeArc.visible = p.drawing;
+    this.chargeArc.visible = p.drawing && !perfect;
     const chargeT = Math.min(1, p.drawTime / PERFECT_SHOT_MAX);
     this.chargeArc.geometry.dispose();
     this.chargeArc.geometry = new THREE.RingGeometry(0.55, 0.82, 32, 1, 0, Math.PI * 2 * chargeT);
-    const perfect = isPerfectWindow(p.drawTime);
     (this.chargeArc.material as THREE.MeshBasicMaterial).color.set(perfect ? 0xffffff : p.drawTime >= CHARGED_SHOT_MAX ? 0xffe566 : 0xf4c24e);
     (this.chargeArc.material as THREE.MeshBasicMaterial).opacity = perfect ? 1 : 0.58;
 
@@ -437,7 +436,7 @@ export class ArenaView {
       child.position.set(cx, 0.09, cz);
       child.rotation.y = world + Math.PI / 2;
       const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
-      mat.color.setHex(0x5ce68a);
+      mat.color.setHex(0xd4c24e);
       mat.opacity = open ? 0.75 + beaconPulse * 0.25 : 0;
     }
 
@@ -451,7 +450,7 @@ export class ArenaView {
         const tex = this.art.textures[e.characterId];
         rig = createStandee(char, tex, this.art.manifest.anchor);
         rig.root.scale.setScalar(STANDEE_VISUAL_SCALE);
-        applyStandeeGuard(rig, e.characterId);
+        applyStandeeGuard(rig);
         this.enemyRigs.set(e.id, rig);
         this.root.add(rig.root);
       }
@@ -459,7 +458,6 @@ export class ArenaView {
       applyStandeeIdle(rig, state.time, e.id);
       billboardStandee(rig, camera, 1 / 60);
       rig.material.color.set(e.telegraph > 0 ? 0xd8a0a0 : 0xffffff);
-      applyStandeeGuard(rig, e.characterId);
     }
     for (const [id, rig] of this.enemyRigs) {
       if (!seen.has(id)) {

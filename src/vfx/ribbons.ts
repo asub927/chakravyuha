@@ -101,7 +101,7 @@ export class RibbonVfx {
     from: THREE.Vector3,
     to: THREE.Vector3,
     preset: "raudra" | "agneyastra" | "vayavyastra",
-    camera: THREE.Camera,
+    _camera: THREE.Camera,
   ): void {
     const specs = {
       raudra: { ink: 0x3b1214, coreA: 0xe8561e, coreB: 0xfff1b8, hdr: 1.8, life: 0.18 },
@@ -110,7 +110,8 @@ export class RibbonVfx {
     } as const;
     const spec = specs[preset];
     const dir = new THREE.Vector3().subVectors(to, from);
-    const len = dir.length();
+    const len = Math.max(2.5, dir.length());
+    if (dir.length() < 0.5) return;
     dir.normalize();
     const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
     const sleeve = this.createStrip(spec.ink, false, 0.62, 0.22, len);
@@ -127,7 +128,6 @@ export class RibbonVfx {
       { mesh: sleeve, life: 0, maxLife: spec.life },
       { mesh: core, life: 0, maxLife: spec.life },
     );
-    void camera;
   }
 
   syncBow(state: CombatState, camera: THREE.Camera): void {
@@ -136,23 +136,22 @@ export class RibbonVfx {
     const perfect = isPerfectWindow(p.drawTime);
     const chargeT = Math.min(1, p.drawTime / PERFECT_SHOT_MAX);
     const show = drawing;
-    for (const m of [this.bowInk, this.bowCore, this.bowLeft, this.bowRight]) {
-      m.visible = show;
-    }
+    const perfectOrFlash = perfect || this.perfectFlash > 0;
+    this.bowInk.visible = show && !perfectOrFlash;
+    this.bowCore.visible = show && !perfectOrFlash;
+    this.bowLeft.visible = show;
+    this.bowRight.visible = show;
     if (!show) return;
 
     const origin = new THREE.Vector3(p.pos.x, 0.14, p.pos.z);
     const aimAng = Math.atan2(p.aim.z, p.aim.x);
     const narrow = perfect ? 0.025 : ((24 * Math.PI) / 180) * (1 - chargeT * 0.6);
-    const len = perfect || this.perfectFlash > 0 ? 16 : 10;
+    const len = perfectOrFlash ? 6.5 : 9;
 
-    this.alignRibbon(this.bowCore, origin, aimAng, len, 0.06);
-    this.alignRibbon(this.bowInk, origin, aimAng, len, 0.11);
-    const forSide = (mesh: THREE.Mesh, side: number) => {
-      this.alignRibbon(mesh, origin, aimAng + side * narrow, len, 0.05);
-    };
-    forSide(this.bowLeft, -1);
-    forSide(this.bowRight, 1);
+    this.orientBowRibbon(this.bowCore, origin, aimAng, len, 0.07, camera);
+    this.orientBowRibbon(this.bowInk, origin, aimAng, len, 0.12, camera);
+    this.orientBowRibbon(this.bowLeft, origin, aimAng - narrow, len, 0.05, camera);
+    this.orientBowRibbon(this.bowRight, origin, aimAng + narrow, len, 0.05, camera);
 
     if (this.perfectFlash > 0) {
       this.perfectFlash -= 1 / 60;
@@ -170,25 +169,31 @@ export class RibbonVfx {
         p.drawTime >= CHARGED_SHOT_MAX ? 0.75 : 0.55;
     }
 
-    for (const m of [this.bowCore, this.bowInk, this.bowLeft, this.bowRight]) {
-      m.quaternion.copy(camera.quaternion);
-    }
   }
 
-  private alignRibbon(
+  /** Ribbon in the vertical plane of `ang`, pitched toward camera (no full-camera billboard). */
+  private orientBowRibbon(
     mesh: THREE.Mesh,
     origin: THREE.Vector3,
     ang: number,
     len: number,
     width: number,
+    camera: THREE.Camera,
   ): void {
-    mesh.position.set(
-      origin.x + (Math.cos(ang) * len) / 2,
-      origin.y,
-      origin.z + (Math.sin(ang) * len) / 2,
-    );
-    mesh.rotation.y = -ang + Math.PI / 2;
-    mesh.scale.set(len, width, 1);
+    const midX = origin.x + (Math.cos(ang) * len) / 2;
+    const midZ = origin.z + (Math.sin(ang) * len) / 2;
+    const elev = 0.55 + Math.min(len, 14) * 0.04;
+    mesh.position.set(midX, elev, midZ);
+    const yaw = Math.atan2(camera.position.x - midX, camera.position.z - midZ);
+    const pitch =
+      -Math.atan2(
+        camera.position.y - elev,
+        Math.hypot(camera.position.x - midX, camera.position.z - midZ),
+      ) * 0.65;
+    mesh.rotation.set(pitch, yaw + Math.PI / 2, 0);
+    const lenClamped = Math.max(1.5, len);
+    mesh.scale.set(lenClamped, width, 1);
+    mesh.visible = lenClamped > 1.2 && width > 0.01;
   }
 
   update(dt: number): void {

@@ -24,7 +24,8 @@ export const FILMIC_SHADOW_TINT = 0x1a161d;
 export const FILMIC_MID_SANDSTONE = 0xd4a86a;
 export const FILMIC_HIGHLIGHT = 0xfff0cc;
 export const FILMIC_SATURATION = 1.04;
-export const FILMIC_CONTRAST = 1.06;
+export const FILMIC_CONTRAST = 1.02;
+export const FILMIC_EXPOSURE = 1.22;
 
 export const STANDEE_LUMINANCE_CAP = 0.92;
 export const STANDEE_ALPHA_TEST = 0.15;
