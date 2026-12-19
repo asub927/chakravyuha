@@ -112,11 +112,11 @@ body,
 
 .story-caption {
   pointer-events: none;
-  position: absolute;
+  position: fixed;
   left: 50%;
-  bottom: 28px;
+  bottom: 14px;
   transform: translateX(-50%);
-  max-width: min(680px, calc(100% - 36px));
+  max-width: min(520px, calc(100% - 36px));
   padding: 10px 16px 12px;
   background: #f4e4c4;
   color: #2a1b12;
@@ -234,7 +234,8 @@ body,
   min-width: 0;
 }
 
-.hp-pips {
+.hp-pips,
+.focus-pips {
   position: fixed;
   top: 16px;
   left: 16px;
@@ -245,6 +246,83 @@ body,
   background: rgba(16, 18, 22, 0.88);
   border: 1px solid #3a414c;
   width: fit-content;
+  pointer-events: none;
+}
+
+.focus-pips {
+  top: 58px;
+  padding: 6px 10px;
+}
+
+.focus-pip {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #c9a227;
+  opacity: 0.3;
+}
+
+.focus-pip.full {
+  background: radial-gradient(circle at 35% 35%, #fff2a8, #e8b020);
+  opacity: 1;
+}
+
+.objective-pill {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ffe9a8;
+  background: rgba(16, 18, 22, 0.9);
+  border: 1px solid #c9a227;
+  pointer-events: none;
+  white-space: nowrap;
+  max-width: min(520px, calc(100% - 24px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.astra-pill {
+  position: fixed;
+  bottom: 52px;
+  left: 16px;
+  z-index: 12;
+  padding: 6px 12px;
+  font-size: 11px;
+  background: rgba(16, 18, 22, 0.88);
+  border: 1px solid #5a4a2a;
+  pointer-events: none;
+  color: #f0d890;
+}
+
+.astra-pill .astra-key {
+  display: inline-block;
+  min-width: 1.2em;
+  margin-right: 6px;
+  padding: 2px 5px;
+  background: #3d3520;
+  border: 1px solid #c9a227;
+  text-align: center;
+  font-weight: 700;
+}
+
+.flow-meter {
+  position: fixed;
+  left: 16px;
+  bottom: 88px;
+  z-index: 12;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe566;
+  background: rgba(40, 32, 12, 0.85);
+  border: 1px solid #c9a227;
   pointer-events: none;
 }
 
@@ -280,15 +358,91 @@ body,
 }
 
 .boss-bar {
-  position: absolute;
-  top: 50%;
+  position: fixed;
+  bottom: 64px;
   left: 50%;
-  transform: translate(-50%, -120px);
+  transform: translateX(-50%);
   width: min(360px, 70vw);
+  z-index: 13;
   padding: 6px 8px;
   background: rgba(16, 18, 22, 0.88);
   border: 1px solid #5a3038;
   pointer-events: none;
+}
+
+.mobile-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+}
+
+.mobile-controls .touch-stick-zone {
+  pointer-events: auto;
+  position: absolute;
+  left: 18px;
+  bottom: 120px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: rgba(16, 18, 22, 0.45);
+  border: 1px solid #596272;
+}
+
+.mobile-controls .touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(244, 194, 78, 0.55);
+  transform: translate(-50%, -50%);
+}
+
+.mobile-controls .touch-aim-pad {
+  pointer-events: auto;
+  position: absolute;
+  right: 18px;
+  bottom: 120px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffe9a8;
+  background: rgba(16, 18, 22, 0.45);
+  border: 1px solid #c9a227;
+}
+
+.mobile-controls .touch-buttons,
+.mobile-controls .touch-astra-row {
+  pointer-events: auto;
+  position: absolute;
+  right: 18px;
+  display: flex;
+  gap: 8px;
+}
+
+.mobile-controls .touch-buttons {
+  bottom: 52px;
+}
+
+.mobile-controls .touch-astra-row {
+  bottom: 18px;
+}
+
+.mobile-controls .touch-btn {
+  padding: 8px 10px;
+  font-size: 11px;
+  background: rgba(42, 49, 59, 0.9);
+  color: #e8eaed;
+  border: 1px solid #596272;
+  border-radius: 6px;
 }
 
 .boss-name {

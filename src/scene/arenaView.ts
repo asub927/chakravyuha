@@ -1,14 +1,17 @@
 import * as THREE from "three";
 import {
+  CHARGED_SHOT_MAX,
   CRACKED_GATE_ANGLE,
   GATE_ARC,
   OPEN_GATE_ANGLES,
+  PERFECT_SHOT_MAX,
   RING_RADIUS,
   SANCTUM_RADIUS,
   OUTER_RIM_RADIUS,
   WALL_HALF_WIDTH,
-  PIERCING_MIN,
 } from "../combat/constants";
+import { compassDirection } from "../combat/compass";
+import { isPerfectWindow } from "../combat/draw";
 import type { CombatState, RingId } from "../combat/types";
 import { annularSectorGeometry } from "./geometry";
 import {
@@ -53,6 +56,10 @@ export class ArenaView {
   private readonly sparks: { mesh: THREE.Mesh; life: number }[] = [];
   private readonly aimLine: THREE.Line;
   private readonly chargeArc: THREE.Mesh;
+  private readonly perfectLines = new THREE.Group();
+  private readonly compassLotus!: THREE.Mesh;
+  private readonly sanctumBeam!: THREE.Mesh;
+  private readonly openGateFx = new THREE.Group();
   private art: CombatArt | null = null;
 
   constructor(artPromise: Promise<CombatArt>) {
@@ -89,6 +96,35 @@ export class ArenaView {
     this.chargeArc.rotation.x = -Math.PI / 2;
     this.chargeArc.position.y = 0.08;
     this.root.add(this.chargeArc);
+    this.root.add(this.perfectLines);
+    this.root.add(this.openGateFx);
+
+    this.compassLotus = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.08, 8, 16),
+      new THREE.MeshStandardMaterial({
+        color: 0xffd566,
+        emissive: 0xffc020,
+        emissiveIntensity: 1.2,
+        metalness: 0.4,
+        roughness: 0.35,
+      }),
+    );
+    this.compassLotus.rotation.x = -Math.PI / 2;
+    this.root.add(this.compassLotus);
+
+    this.sanctumBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 1.2, 14, 16, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0xffe9a0,
+        emissive: 0xffc040,
+        emissiveIntensity: 0.85,
+        transparent: true,
+        opacity: 0.35,
+        side: THREE.DoubleSide,
+      }),
+    );
+    this.sanctumBeam.position.y = 7;
+    this.root.add(this.sanctumBeam);
 
     this.ready = artPromise.then((art) => {
       this.art = art;
@@ -136,6 +172,27 @@ export class ArenaView {
       const cracks = this.crackedGroups[id];
       this.root.add(g, cracks);
       this.rebuildRing(id);
+      this.buildOpenGateFx(id);
+    }
+  }
+
+  private buildOpenGateFx(id: RingId): void {
+    const r = RING_RADIUS[id];
+    for (const ga of OPEN_GATE_ANGLES) {
+      const brazier = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.25, 0.35, 0.9, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0x3dcc6e,
+          emissive: 0xffc040,
+          emissiveIntensity: 1.1,
+        }),
+      );
+      const cx = Math.cos(ga) * r;
+      const cz = -Math.sin(ga) * r;
+      brazier.position.set(cx, 0.45, cz);
+      brazier.userData.ring = id;
+      brazier.userData.localAngle = ga;
+      this.openGateFx.add(brazier);
     }
   }
 
@@ -294,12 +351,57 @@ export class ArenaView {
     this.aimLine.visible = p.drawing;
     this.chargeArc.position.set(p.pos.x, 0.08, p.pos.z);
     this.chargeArc.visible = p.drawing;
-    const chargeT = Math.min(1, p.drawTime / PIERCING_MIN);
+    const chargeT = Math.min(1, p.drawTime / PERFECT_SHOT_MAX);
     this.chargeArc.geometry.dispose();
     this.chargeArc.geometry = new THREE.RingGeometry(0.55, 0.82, 32, 1, 0, Math.PI * 2 * chargeT);
-    const ready = p.drawTime >= PIERCING_MIN;
-    (this.chargeArc.material as THREE.MeshBasicMaterial).color.set(ready ? 0xffe566 : 0xf4c24e);
-    (this.chargeArc.material as THREE.MeshBasicMaterial).opacity = ready ? 0.95 : 0.58;
+    const perfect = isPerfectWindow(p.drawTime);
+    (this.chargeArc.material as THREE.MeshBasicMaterial).color.set(perfect ? 0xffffff : p.drawTime >= CHARGED_SHOT_MAX ? 0xffe566 : 0xf4c24e);
+    (this.chargeArc.material as THREE.MeshBasicMaterial).opacity = perfect ? 1 : 0.58;
+
+    this.perfectLines.clear();
+    if (p.drawing) {
+      const cone = (24 * Math.PI) / 180;
+      const narrow = perfect ? 0.02 : cone * (1 - chargeT * 0.6);
+      const len = perfect ? 16 : 8;
+      for (const side of [-1, 1]) {
+        const ang = Math.atan2(p.aim.z, p.aim.x) + side * narrow;
+        const pts = [
+          new THREE.Vector3(p.pos.x, 0.1, p.pos.z),
+          new THREE.Vector3(p.pos.x + Math.cos(ang) * len, 0.1, p.pos.z + Math.sin(ang) * len),
+        ];
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({
+            color: perfect ? 0xffe566 : 0xd4b060,
+            transparent: true,
+            opacity: perfect ? 0.95 : 0.45,
+          }),
+        );
+        this.perfectLines.add(line);
+      }
+    }
+
+    const compDir = compassDirection(state);
+    const orbit = 1.6;
+    const lotusX = p.pos.x + compDir.x * orbit;
+    const lotusZ = p.pos.z + compDir.z * orbit;
+    this.compassLotus.position.set(lotusX, 0.35 + Math.sin(state.time * 3) * 0.08, lotusZ);
+    this.compassLotus.rotation.z = state.time * 2;
+
+    this.sanctumBeam.visible = state.player.sanctumAltarUnlocked || state.sanctumClaimed;
+    this.sanctumBeam.material = this.sanctumBeam.material as THREE.MeshStandardMaterial;
+    (this.sanctumBeam.material as THREE.MeshStandardMaterial).emissiveIntensity =
+      0.65 + Math.sin(state.time * 2.5) * 0.25;
+
+    for (const child of this.openGateFx.children) {
+      const ring = child.userData.ring as RingId;
+      const local = child.userData.localAngle as number;
+      const world = state.rings[ring].angleRad + local;
+      const r = RING_RADIUS[ring];
+      child.position.set(Math.cos(world) * r, 0.45, -Math.sin(world) * r);
+      const mat = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 0.85 + Math.sin(state.time * 4 + local) * 0.35;
+    }
 
     const seen = new Set<number>();
     for (const e of state.enemies) {
@@ -332,12 +434,13 @@ export class ArenaView {
       let mesh = this.arrowMeshes.get(a.id);
       if (!mesh && this.art) {
         const tex =
-          a.kind === "astra"
-            ? this.art.projectiles.arrow_astra
-            : a.kind === "enemy"
-              ? this.art.projectiles.arrow_enemy
+          a.kind === "enemy"
+            ? this.art.projectiles.arrow_enemy
+            : a.kind === "raudra" || a.kind === "astra" || a.kind === "perfect"
+              ? this.art.projectiles.arrow_astra
               : this.art.projectiles.arrow_quick;
-        const scale = a.kind === "astra" ? 1.5 : 1.1;
+        const scale =
+          a.kind === "raudra" || a.kind === "astra" || a.kind === "perfect" ? 1.5 : 1.1;
         mesh = new THREE.Mesh(
           new THREE.PlaneGeometry(scale * 1.1, scale * 0.42),
           new THREE.MeshBasicMaterial({

@@ -10,8 +10,9 @@ describe("R4 opening layout", () => {
   it("spawns outer courtyard spearmen and archer", () => {
     const state = createInitialCombatState();
     expect(state.player.hp).toBe(5);
-    expect(state.enemies.filter((e) => e.kind === "spearman")).toHaveLength(3);
+    expect(state.enemies.filter((e) => e.kind === "spearman")).toHaveLength(2);
     expect(state.enemies.filter((e) => e.kind === "archer")).toHaveLength(1);
+    expect(state.enemies.filter((e) => e.kind === "shieldbearer")).toHaveLength(1);
     expect(state.outcome).toBe("playing");
   });
 });
